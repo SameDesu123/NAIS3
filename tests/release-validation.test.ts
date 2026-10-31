@@ -7,6 +7,7 @@ import { parse, stringify } from 'yaml'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   expectedAssets,
+  releaseIdentity,
   verifyAssets,
   verifyDraftOnly,
   verifyVersion
@@ -18,25 +19,28 @@ let directory: string
 async function macZip(
   arch: string,
   bundleVersion = version,
+  assetVersion = version,
+  identity = releaseIdentity(assetVersion),
   { assetCatalog = true } = {}
 ): Promise<void> {
   const zip = new JSZip()
+  const bundle = identity.macBundle
   zip.file(
-    'NAIS3.app/Contents/Info.plist',
+    `${bundle}/Contents/Info.plist`,
     `<plist><dict>
     <key>CFBundleShortVersionString</key><string>${bundleVersion}</string>
-    <key>CFBundleIdentifier</key><string>com.sunanakgo.nais3</string>
-    <key>CFBundleExecutable</key><string>NAIS3</string>
+    <key>CFBundleIdentifier</key><string>${identity.appId}</string>
+    <key>CFBundleExecutable</key><string>${identity.executable.darwin}</string>
     <key>CFBundleIconFile</key><string>icon.icns</string>
     ${assetCatalog ? '<key>CFBundleIconName</key><string>Icon</string>' : ''}
   </dict></plist>`
   )
-  zip.file('NAIS3.app/Contents/MacOS/NAIS3', 'fixture executable')
-  zip.file('NAIS3.app/Contents/Resources/app.asar', 'fixture archive')
-  zip.file('NAIS3.app/Contents/Resources/icon.icns', 'fixture icns')
-  if (assetCatalog) zip.file('NAIS3.app/Contents/Resources/Assets.car', 'fixture catalog')
+  zip.file(`${bundle}/Contents/MacOS/${identity.executable.darwin}`, 'fixture executable')
+  zip.file(`${bundle}/Contents/Resources/app.asar`, 'fixture archive')
+  zip.file(`${bundle}/Contents/Resources/icon.icns`, 'fixture icns')
+  if (assetCatalog) zip.file(`${bundle}/Contents/Resources/Assets.car`, 'fixture catalog')
   await writeFile(
-    join(directory, `nais3-${version}-${arch}-mac.zip`),
+    join(directory, `nais3-${assetVersion}-${arch}-mac.zip`),
     await zip.generateAsync({ type: 'nodebuffer' })
   )
 }
@@ -139,8 +143,29 @@ describe('release validation gates', () => {
   })
 
   it('rejects a Mac bundle without the Icon Composer asset catalog', async () => {
-    await macZip('arm64', version, { assetCatalog: false })
+    await macZip('arm64', version, version, releaseIdentity(version), { assetCatalog: false })
     await expect(verifyAssets(directory, version)).rejects.toThrow('Mac asset catalog icon missing')
+  })
+
+  it('requires the NAIS3 Beta bundle in prerelease Mac ZIPs', async () => {
+    const beta = '1.0.30-beta.20261031.2'
+    await rm(directory, { recursive: true, force: true })
+    directory = await mkdtemp(join(tmpdir(), 'nais3-release-test-'))
+    for (const name of expectedAssets(beta, 'darwin-arm64')) {
+      await writeFile(join(directory, name), 'fixture data')
+    }
+    await macZip('arm64', beta, beta)
+    expect(await verifyAssets(directory, beta, 'darwin-arm64')).toHaveLength(2)
+
+    // A beta packaged without the identity overrides would share the stable app's data.
+    await macZip('arm64', beta, beta, releaseIdentity(version))
+    await expect(verifyAssets(directory, beta, 'darwin-arm64')).rejects.toThrow(
+      'Missing NAIS3 Beta.app Info.plist'
+    )
+    await macZip('arm64', beta, beta, { ...releaseIdentity(beta), appId: 'com.sunanakgo.nais3' })
+    await expect(verifyAssets(directory, beta, 'darwin-arm64')).rejects.toThrow(
+      'Mac app ID mismatch'
+    )
   })
 
   it('permits absent/draft releases but rejects published releases and API failures', async () => {
