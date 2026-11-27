@@ -140,6 +140,8 @@ export interface QueueItem {
 export interface QueueStatus {
   items: QueueItem[]
   running: boolean
+  /** 일시정지 — 생성 중인 장은 끝까지 가고 다음 장을 시작하지 않는다. 남은 일이 없으면 풀린다 */
+  paused: boolean
   delayMs: number
 }
 
@@ -603,6 +605,7 @@ export interface IpcInvokeMap {
     res: { ids: string[]; blocked?: string }
   }
   'queue:cancel': { req: { ids: string[] }; res: void }
+  'queue:setPaused': { req: { paused: boolean }; res: void }
   'queue:status': { req: void; res: QueueStatus }
   'images:list': {
     req: { limit: number; offset: number }

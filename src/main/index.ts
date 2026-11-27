@@ -363,6 +363,8 @@ const startup = app.whenReady().then(async () => {
   })
 
   registerIpcHandlers({ dbVersion, queue })
+  // 큐는 메모리에만 있다 — 종료하면 남은 예약이 사라지므로, DB가 닫히기 전에(quit) 씬 예약을 돌려준다
+  app.on('before-quit', () => queue.shutdown())
 
   app.on('browser-window-created', (_, window) => {
     // zoom: false(기본값)는 Cmd/Ctrl+'-'를 막는다. 확대·축소 단축키는 watchZoomShortcuts가 처리한다

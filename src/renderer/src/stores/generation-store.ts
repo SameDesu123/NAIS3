@@ -92,6 +92,8 @@ interface GenerationState {
   hydrate: () => Promise<void>
   generate: () => Promise<void>
   cancelAll: () => Promise<void>
+  /** 큐 일시정지/재개 — 일시정지해도 지금 생성 중인 장은 끝까지 간다 */
+  setQueuePaused: (paused: boolean) => Promise<void>
   refreshHistory: () => Promise<void>
   view: (filePath: string | null) => void
   /** i2i/인페인트 소스 설정·해제 */
@@ -294,6 +296,10 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
       .filter((i) => i.state === 'pending' || i.state === 'generating')
       .map((i) => i.id)
     await window.nais.invoke('queue:cancel', { ids })
+  },
+
+  setQueuePaused: async (paused) => {
+    await window.nais.invoke('queue:setPaused', { paused })
   },
 
   refreshHistory: async () => {
