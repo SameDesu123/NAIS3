@@ -5,6 +5,8 @@ import {
   Info,
   Layers,
   Minus,
+  Pause,
+  Play,
   Plus,
   Puzzle,
   SlidersHorizontal,
@@ -59,6 +61,8 @@ export function PromptPanel(): React.JSX.Element {
   const batchCount = useGenerationStore((s) => s.batchCount)
   const setBatchCount = useGenerationStore((s) => s.setBatchCount)
   const generate = useGenerationStore((s) => s.generate)
+  const pauseQueue = useGenerationStore((s) => s.pauseQueue)
+  const resumeQueue = useGenerationStore((s) => s.resumeQueue)
   const cancelAll = useGenerationStore((s) => s.cancelAll)
   const charOverlayOpen = useCharactersStore((s) => s.overlayOpen)
   const toggleCharOverlay = useCharactersStore((s) => s.toggleOverlay)
@@ -140,6 +144,8 @@ export function PromptPanel(): React.JSX.Element {
   const subscriptionTier = useGenerationStore((s) => s.subscriptionTier)
   const queueCount =
     queue?.items.filter((i) => i.state === 'pending' || i.state === 'generating').length ?? 0
+  const hasGenerating = queue?.items.some((i) => i.state === 'generating') ?? false
+  const queuePaused = queue?.paused ?? false
   const generating = queueCount > 0
   const activeChars = charItems.filter((c) => c.enabled && c.prompt.trim()).length
 
@@ -465,9 +471,50 @@ export function PromptPanel(): React.JSX.Element {
           </Button>
         </div>
         {generating ? (
-          <Button variant="danger" size="lg" className="flex-1" onClick={() => void cancelAll()}>
-            <Square size={14} /> {t('ui.cancel')} ({queueCount})
-          </Button>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            {queuePaused ? (
+              <Button
+                variant={hasGenerating ? 'default' : 'accent'}
+                size="lg"
+                className={
+                  hasGenerating
+                    ? 'min-w-0 flex-1 border-accent/60 px-3 text-accent-ink'
+                    : 'min-w-0 flex-1 px-3'
+                }
+                title={hasGenerating ? t('ui.pausingAfterCurrentTooltip') : undefined}
+                onClick={() => void resumeQueue()}
+              >
+                <Play size={14} className="shrink-0" />
+                <span className="truncate">
+                  {hasGenerating ? t('ui.resume') : `${t('ui.resume')} (${queueCount})`}
+                </span>
+              </Button>
+            ) : (
+              <Button
+                variant="default"
+                size="lg"
+                className="min-w-0 flex-1 px-3"
+                title={t('ui.pauseAfterCurrentTooltip')}
+                onClick={() => void pauseQueue()}
+              >
+                <Pause size={14} className="shrink-0" />
+                <span className="truncate">{t('ui.pause')}</span>
+              </Button>
+            )}
+            <Button
+              variant="danger"
+              size="lg"
+              className={queuePaused && !hasGenerating ? 'shrink-0 px-3' : 'min-w-0 flex-1 px-3'}
+              onClick={() => void cancelAll()}
+            >
+              <Square size={14} className="shrink-0" />
+              <span className="truncate">
+                {queuePaused && !hasGenerating
+                  ? t('ui.cancel')
+                  : `${t('ui.cancel')} (${queueCount})`}
+              </span>
+            </Button>
+          </div>
         ) : isScene ? (
           <Button
             variant="accent"

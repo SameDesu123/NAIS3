@@ -43,7 +43,7 @@ import {
 } from './browser-db'
 
 const listeners = new Map<keyof IpcEventMap, Set<(payload: unknown) => void>>()
-const queue: QueueStatus = { items: [], running: false, delayMs: 600 }
+const queue: QueueStatus = { items: [], running: false, paused: false, delayMs: 600 }
 let delayRandomization: GenerationDelayRandomization = {
   enabled: false,
   minusMs: 0,
@@ -52,6 +52,26 @@ let delayRandomization: GenerationDelayRandomization = {
 const queueControllers = new Map<string, AbortController>()
 const finishedQueue = new FinishedQueueLog()
 let queueRunning = false
+let queueDelayController: AbortController | null = null
+
+function queueHasActive(): boolean {
+  return queue.items.some((item) => item.state === 'pending' || item.state === 'generating')
+}
+
+function browserAbortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve()
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve()
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
 
 /** Copy for broadcasts/queries — like the desktop queue, the source image is left out */
 function queueSnapshot(): QueueStatus {
@@ -246,13 +266,13 @@ function browserVibeEncodingLabels(encodings: Record<string, string>, id: number
 }
 
 async function runQueue(): Promise<void> {
-  if (queueRunning) return
+  if (queueRunning || queue.paused) return
   queueRunning = true
   queue.running = true
   emit('queue:changed', queueSnapshot())
   try {
     let item = queue.items.find((candidate) => candidate.state === 'pending')
-    while (item) {
+    while (!queue.paused && item) {
       item.state = 'generating'
       emit('queue:changed', queueSnapshot())
       const controller = new AbortController()
@@ -380,15 +400,27 @@ async function runQueue(): Promise<void> {
         queueControllers.delete(item.id)
         markQueueItemFinished(item.id)
       }
+      if (!queueHasActive()) queue.paused = false
       emit('queue:changed', queueSnapshot())
-      await new Promise((resolve) =>
-        setTimeout(resolve, randomizedGenerationDelayMs(queue.delayMs, delayRandomization))
-      )
       item = queue.items.find((candidate) => candidate.state === 'pending')
+      if (!queue.paused && item) {
+        const delayController = new AbortController()
+        queueDelayController = delayController
+        try {
+          await browserAbortableSleep(
+            randomizedGenerationDelayMs(queue.delayMs, delayRandomization),
+            delayController.signal
+          )
+        } finally {
+          if (queueDelayController === delayController) queueDelayController = null
+        }
+        item = queue.items.find((candidate) => candidate.state === 'pending')
+      }
     }
   } finally {
     queue.running = false
     queueRunning = false
+    if (!queueHasActive()) queue.paused = false
     emit('queue:changed', queueSnapshot())
   }
 }
@@ -596,7 +628,25 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
       }
       if (ids.has(item.id) && item.state === 'generating') queueControllers.get(item.id)?.abort()
     })
+    if (!queueHasActive()) queue.paused = false
+    if (!queue.items.some((item) => item.state === 'pending')) queueDelayController?.abort()
     emit('queue:changed', queueSnapshot())
+    return undefined
+  }
+  if (channel === 'queue:pause') {
+    if (!queue.paused && queueHasActive()) {
+      queue.paused = true
+      queueDelayController?.abort()
+      emit('queue:changed', queueSnapshot())
+    }
+    return undefined
+  }
+  if (channel === 'queue:resume') {
+    if (queue.paused) {
+      queue.paused = false
+      emit('queue:changed', queueSnapshot())
+      if (queue.items.some((item) => item.state === 'pending')) void runQueue()
+    }
     return undefined
   }
   if (channel === 'gen:setDelay') {
@@ -955,7 +1005,8 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
     channel === 'window:control' ||
     channel === 'window:setBackground' ||
     channel === 'notify:done' ||
-    channel === 'update:start'
+    channel === 'update:start' ||
+    channel === 'update:install'
   )
     return undefined
   if (channel === 'backup:export') {
@@ -984,7 +1035,7 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
   if (channel === 'backup:recoveryNotice') return { backup: null }
   if (channel === 'backup:dismissRecoveryNotice') return undefined
   if (channel === 'backup:restore') return { error: 'Browser runtime has no database backups' }
-  if (channel === 'update:status') return undefined
+  if (channel === 'update:status') return null
 
   throw new Error(`Browser runtime does not support ${channel}`)
 }
@@ -1257,7 +1308,10 @@ function detachBrowserQueueScenes(sceneIds: readonly number[]): void {
       changed = true
     }
   }
-  if (changed) emit('queue:changed', queueSnapshot())
+  if (changed) {
+    if (!queueHasActive()) queue.paused = false
+    emit('queue:changed', queueSnapshot())
+  }
 }
 
 const SCENE_DELETING_CHANNELS = new Set([

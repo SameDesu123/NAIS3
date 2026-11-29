@@ -6,6 +6,7 @@ import {
   Minus,
   PanelLeft,
   PanelRight,
+  RotateCw,
   Settings,
   Square,
   Ticket,
@@ -37,40 +38,78 @@ function ctrl(action: 'minimize' | 'maximize' | 'close'): void {
   void window.nais.invoke('window:control', { action })
 }
 
-/** 업데이트 발견 시 나타나는 다운로드 버튼 (신호등·패널토글 옆). 클릭 시 자동 업데이트 진행 */
+/** 업데이트 발견 시 나타나는 다운로드 버튼 (신호등·패널토글 옆). 생성 중이면 큐를 일시정지하고 준비 완료 상태로 대기 */
 function UpdateButton(): React.JSX.Element | null {
   const t = useT()
   const status = useUpdateStore((s) => s.status)
   const percent = useUpdateStore((s) => s.percent)
   const version = useUpdateStore((s) => s.version)
+  const error = useUpdateStore((s) => s.error)
   const start = useUpdateStore((s) => s.start)
+  const install = useUpdateStore((s) => s.install)
 
   if (status === 'available') {
+    const label = t('ui.downloadUpdateValueAndInstallAutomatically', version ?? '')
     return (
       <BarButton
         onClick={start}
         className="text-accent-ink hover:text-accent-ink"
-        title={t('ui.downloadUpdateValueAndInstallAutomatically', version ?? '')}
+        title={label}
+        aria-label={label}
       >
         <Download size={15} />
       </BarButton>
     )
   }
   if (status === 'downloading') {
+    const label = t('ui.downloadingUpdateValue.773cde6', percent)
     return (
-      <BarButton
-        className="text-accent-ink"
-        title={t('ui.downloadingUpdateValue.773cde6', percent)}
-        disabled
-      >
+      <BarButton className="text-accent-ink" title={label} aria-label={label} disabled>
         <Loader2 size={15} className="animate-spin" />
       </BarButton>
     )
   }
-  if (status === 'downloaded') {
+  if (status === 'waiting') {
+    const label = t('ui.updateWaitingForGeneration')
     return (
-      <BarButton className="text-accent-ink" title={t('ui.installingUpdateRestarting')} disabled>
+      <BarButton className="text-accent-ink" title={label} aria-label={label} disabled>
         <Loader2 size={15} className="animate-spin" />
+      </BarButton>
+    )
+  }
+  if (status === 'ready') {
+    const label = t('ui.restartToInstallUpdateTooltip', version ?? '')
+    return (
+      <BarButton
+        onClick={() => void install()}
+        className="bg-accent-soft text-accent-ink hover:bg-accent-soft hover:text-accent-ink"
+        title={label}
+        aria-label={label}
+      >
+        <RotateCw size={15} />
+      </BarButton>
+    )
+  }
+  if (status === 'downloaded') {
+    const label = t('ui.installingUpdateRestarting')
+    return (
+      <BarButton className="text-accent-ink" title={label} aria-label={label} disabled>
+        <Loader2 size={15} className="animate-spin" />
+      </BarButton>
+    )
+  }
+  if (status === 'error' && version) {
+    const label = error
+      ? `${t('ui.updateFailedClickToRetry')} (${error})`
+      : t('ui.updateFailedClickToRetry')
+    return (
+      <BarButton
+        onClick={start}
+        className="text-danger-ink hover:text-danger-ink"
+        title={label}
+        aria-label={label}
+      >
+        <Download size={15} />
       </BarButton>
     )
   }

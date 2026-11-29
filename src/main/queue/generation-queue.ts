@@ -37,6 +37,8 @@ export class GenerationQueue extends EventEmitter {
   private controllers = new Map<string, AbortController>()
   private finished = new FinishedQueueLog()
   private running = false
+  private paused = false
+  private delayController: AbortController | null = null
   private delayMs = 600
   private delayRandomization: GenerationDelayRandomization = {
     enabled: false,
@@ -105,6 +107,36 @@ export class GenerationQueue extends EventEmitter {
     return entries.map((item) => item.id)
   }
 
+  hasActive(): boolean {
+    for (const item of this.items.values()) {
+      if (item.state === 'pending' || item.state === 'generating') return true
+    }
+    return false
+  }
+
+  isGenerating(): boolean {
+    for (const item of this.items.values()) {
+      if (item.state === 'generating') return true
+    }
+    return false
+  }
+
+  /** 현재 생성 중인 이미지는 끝까지 완료·저장하고, 다음 대기 항목부터 일시정지한다 */
+  pause(): void {
+    if (this.paused || !this.hasActive()) return
+    this.paused = true
+    this.delayController?.abort()
+    this.emitChanged()
+  }
+
+  /** 일시정지된 큐를 재개한다 (이미 진행 중인 항목이 있으면 완료 후 이어서 진행) */
+  resume(): void {
+    if (!this.paused) return
+    this.paused = false
+    this.emitChanged()
+    if (this.nextPending()) void this.run()
+  }
+
   cancel(ids: string[]): void {
     const cancelled: QueueItem[] = []
     for (const id of ids) {
@@ -117,8 +149,21 @@ export class GenerationQueue extends EventEmitter {
         this.controllers.get(id)?.abort()
       }
     }
+    if (!this.hasActive()) this.paused = false
+    if (!this.nextPending()) this.delayController?.abort()
     if (cancelled.length > 0) this.emit('cancelled', cancelled)
     this.emitChanged()
+  }
+
+  /** 대기 중인 항목을 모두 취소하고 예약 복구 이벤트('cancelled')를 낸다 */
+  cancelPendingItems(): QueueItem[] {
+    const wasPaused = this.paused
+    const cancelled = this.cancelPending()
+    if (!this.hasActive()) this.paused = false
+    this.delayController?.abort()
+    if (cancelled.length > 0) this.emit('cancelled', cancelled)
+    if (cancelled.length > 0 || wasPaused !== this.paused) this.emitChanged()
+    return cancelled
   }
 
   /** 대기 중인 항목을 모두 취소로 돌리고 돌려준다 ('cancelled' 이벤트는 호출한 쪽이 낸다) */
@@ -170,16 +215,17 @@ export class GenerationQueue extends EventEmitter {
     return {
       items: [...this.items.values()].map(queueItemSnapshot),
       running: this.running,
+      paused: this.paused,
       delayMs: this.delayMs
     }
   }
 
   private async run(): Promise<void> {
-    if (this.running) return
+    if (this.running || this.paused) return
     this.running = true
     try {
       let next: QueueItem | undefined
-      while ((next = this.nextPending())) {
+      while (!this.paused && (next = this.nextPending())) {
         next.state = 'generating'
         const controller = new AbortController()
         this.controllers.set(next.id, controller)
@@ -212,13 +258,21 @@ export class GenerationQueue extends EventEmitter {
           this.emit('cancelled', [next, ...stopped])
           this.emit('halted', { reason: halt, stopped: stopped.length } satisfies QueueHalt)
         }
+        if (!this.hasActive()) this.paused = false
         this.emitChanged()
-        if (this.nextPending()) {
-          await sleep(this.nextDelayMs())
+        if (!this.paused && this.nextPending()) {
+          const delayController = new AbortController()
+          this.delayController = delayController
+          try {
+            await abortableSleep(this.nextDelayMs(), delayController.signal)
+          } finally {
+            if (this.delayController === delayController) this.delayController = null
+          }
         }
       }
     } finally {
       this.running = false
+      if (!this.hasActive()) this.paused = false
       this.emitChanged()
     }
   }
@@ -265,10 +319,6 @@ export class GenerationQueue extends EventEmitter {
   private emitChanged(): void {
     this.emit('changed', this.status())
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 /** 취소 시 즉시 깨어나는 sleep — 백오프 대기 중 사용자가 취소하면 곧바로 반환 */

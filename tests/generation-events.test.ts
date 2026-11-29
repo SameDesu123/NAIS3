@@ -13,8 +13,8 @@ function item(id: string, state: QueueItemState): QueueItem {
   return { id, state, request: {} as QueueItem['request'], filePath: `/${id}.png` }
 }
 
-function status(items: QueueItem[]): QueueStatus {
-  return { items, running: items.some((i) => i.state === 'pending'), delayMs: 0 }
+function status(items: QueueItem[], paused = false): QueueStatus {
+  return { items, running: items.some((i) => i.state === 'pending'), paused, delayMs: 0 }
 }
 
 describe('bindGenerationEvents batch completion alert', () => {
@@ -61,5 +61,19 @@ describe('bindGenerationEvents batch completion alert', () => {
       [1, 0],
       [1, 0]
     ])
+  })
+
+  it('does not fire completion alert while paused with pending items remaining', () => {
+    emitQueue(status([item('a', 'generating'), item('b', 'pending')], false))
+    emitQueue(status([item('a', 'generating'), item('b', 'pending')], true))
+    emitQueue(status([item('a', 'done'), item('b', 'pending')], true))
+
+    expect(queueDoneAlert).not.toHaveBeenCalled()
+
+    emitQueue(status([item('a', 'done'), item('b', 'generating')], false))
+    emitQueue(status([item('a', 'done'), item('b', 'done')], false))
+
+    expect(queueDoneAlert).toHaveBeenCalledTimes(1)
+    expect(queueDoneAlert).toHaveBeenCalledWith(2, 0)
   })
 })

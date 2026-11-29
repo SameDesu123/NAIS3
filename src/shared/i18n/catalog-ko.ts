@@ -973,7 +973,30 @@ export const KO = {
   'ui.onboardingPromptSingleHint': '모든 태그를 한곳에 씁니다.',
   'ui.onboardingPromptSplit': '세 칸',
   'ui.onboardingPromptSplitHint': '자주 쓰는 태그는 고정해 두고 바꿀 부분만 고칩니다.',
-  'ui.onboardingStorageTitle': '이미지 저장'
+  'ui.onboardingStorageTitle': '이미지 저장',
+  'ui.pause': '일시정지',
+  'ui.resume': '재개',
+  'ui.pauseAfterCurrentTooltip': '현재 생성 중인 이미지가 끝난 뒤 대기열을 일시정지합니다',
+  'ui.pausingAfterCurrent': '일시정지 예정',
+  'ui.pausingAfterCurrentTooltip': '현재 이미지 완료 후 일시정지됩니다 — 클릭하여 계속 진행',
+  'ui.queuePausedValueRemaining': '일시정지됨 · {0}장 남음',
+  'ui.updateStartedQueuePaused':
+    '업데이트 다운로드를 시작했습니다. 현재 생성이 끝나면 큐가 일시정지됩니다.',
+  'ui.updateWaitingForGeneration': '현재 생성이 끝나면 업데이트를 설치할 수 있습니다',
+  'ui.restartToInstallUpdateValue': '재시작하여 {0} 업데이트 설치',
+  'ui.restartToInstallUpdateTooltip': '업데이트 {0} 준비 완료 — 클릭하여 재시작 및 설치',
+  'ui.updateReadyToInstallToast':
+    '업데이트 {0} 준비가 완료되었습니다. 원할 때 재시작하여 설치하세요.',
+  'ui.updateInstallConfirmTitle': '재시작하여 업데이트할까요?',
+  'ui.updateInstallConfirmPending':
+    '대기 중인 생성 작업 {0}장이 남아 있습니다.\n지금 재시작하면 남은 대기열은 취소됩니다. (씬 예약은 복구됩니다)',
+  'ui.updateInstallConfirmGenerating':
+    '현재 이미지 생성이 진행 중입니다.\n이번 장이 완료된 뒤 재시작하여 업데이트합니다.',
+  'ui.updateInstallConfirmGeneratingAndPending':
+    '현재 이미지 생성이 진행 중이며 {0}장이 대기 중입니다.\n이번 장이 완료된 뒤 남은 대기열을 취소하고 재시작합니다. (씬 예약은 복구됩니다)',
+  'ui.restartAndInstall': '재시작 및 설치',
+  'ui.retryUpdate': '업데이트 다시 시도',
+  'ui.updateFailedClickToRetry': '업데이트 실패 — 클릭하여 다시 시도'
 } as const
 
 export type MessageId = keyof typeof KO

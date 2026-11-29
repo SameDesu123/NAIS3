@@ -318,3 +318,147 @@ describe('GenerationQueue 정지 (Anlas 가드)', () => {
     expect(items.find((item) => item.id === ids[0])?.error).toBe('하루 Anlas 상한')
   })
 })
+
+describe('GenerationQueue 일시정지/재개', () => {
+  it('일시정지하면 현재 생성 중인 항목은 완료하고 다음 대기 항목은 보류한 뒤 재개 시 이어간다', async () => {
+    const resolvers: ((path: string) => void)[] = []
+    const q = new GenerationQueue(() => new Promise<string>((resolve) => resolvers.push(resolve)))
+    q.setDelayMs(0)
+
+    const ids = q.enqueue({ ...REQ, seed: 1 }, 3)
+    await vi.waitFor(() => expect(resolvers).toHaveLength(1))
+
+    q.pause()
+    expect(q.status().paused).toBe(true)
+    expect(q.isGenerating()).toBe(true)
+
+    // 현재 생성 중인 첫 장 완료 — 두 번째 장은 시작되지 않고 일시정지 상태로 대기
+    resolvers[0]('/1.png')
+    await vi.waitFor(() => expect(q.status().running).toBe(false))
+    expect(q.status().paused).toBe(true)
+    expect(resolvers).toHaveLength(1)
+    expect(q.status().items.map((i) => i.state)).toEqual(['done', 'pending', 'pending'])
+
+    // 재개하면 남은 두 장을 순서대로 완료
+    q.resume()
+    expect(q.status().paused).toBe(false)
+    await vi.waitFor(() => expect(resolvers).toHaveLength(2))
+    resolvers[1]('/2.png')
+    await vi.waitFor(() => expect(resolvers).toHaveLength(3))
+    resolvers[2]('/3.png')
+    await vi.waitFor(() => expect(q.status().running).toBe(false))
+
+    expect(
+      q
+        .status()
+        .items.filter((i) => ids.includes(i.id))
+        .map((i) => i.state)
+    ).toEqual(['done', 'done', 'done'])
+  })
+
+  it('생성 간격 대기 중 일시정지하면 즉시 대기에서 빠져나오고 재개 시 다음 항목을 실행한다', async () => {
+    vi.useFakeTimers()
+    try {
+      const started: number[] = []
+      const q = new GenerationQueue(async (req) => {
+        started.push(req.seed)
+        return `/${req.seed}.png`
+      })
+      q.setDelayMs(5000)
+
+      q.enqueue({ ...REQ, seed: 10 }, 2)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(started).toEqual([10])
+
+      // 아직 5초 지연 대기 중 — 일시정지 시 즉시 running=false로 전환
+      q.pause()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(q.status().running).toBe(false)
+      expect(q.status().paused).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(10000)
+      expect(started).toEqual([10])
+
+      q.resume()
+      await vi.runAllTimersAsync()
+      expect(started).toEqual([10, 11])
+      expect(q.status().paused).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('현재 장이 끝나기 전에 바로 재개하면 멈추지 않고 다음 항목으로 이어진다', async () => {
+    const resolvers: ((path: string) => void)[] = []
+    const q = new GenerationQueue(() => new Promise<string>((resolve) => resolvers.push(resolve)))
+    q.setDelayMs(0)
+
+    q.enqueue({ ...REQ, seed: 1 }, 2)
+    await vi.waitFor(() => expect(resolvers).toHaveLength(1))
+
+    q.pause()
+    expect(q.status().paused).toBe(true)
+    q.resume()
+    expect(q.status().paused).toBe(false)
+
+    resolvers[0]('/1.png')
+    await vi.waitFor(() => expect(resolvers).toHaveLength(2))
+    resolvers[1]('/2.png')
+    await vi.waitFor(() => expect(q.status().running).toBe(false))
+    expect(q.status().items.map((i) => i.state)).toEqual(['done', 'done'])
+  })
+
+  it('비어 있는 큐에서는 일시정지되지 않고, 남은 항목이 모두 끝나거나 취소되면 paused가 해제된다', async () => {
+    const resolvers: ((path: string) => void)[] = []
+    const q = new GenerationQueue(() => new Promise<string>((resolve) => resolvers.push(resolve)))
+    q.setDelayMs(0)
+
+    // 빈 큐에선 무시
+    q.pause()
+    expect(q.status().paused).toBe(false)
+
+    // 1장만 있을 때 일시정지 → 완료되면 paused 자동 해제
+    q.enqueue({ ...REQ, seed: 1 }, 1)
+    await vi.waitFor(() => expect(resolvers).toHaveLength(1))
+    q.pause()
+    expect(q.status().paused).toBe(true)
+    resolvers[0]('/1.png')
+    await vi.waitFor(() => expect(q.status().running).toBe(false))
+    expect(q.status().paused).toBe(false)
+
+    // 일시정지된 대기 항목을 모두 취소하면 paused 자동 해제
+    const ids = q.enqueue({ ...REQ, seed: 2 }, 2)
+    await vi.waitFor(() => expect(resolvers).toHaveLength(2))
+    q.pause()
+    resolvers[1]('/2.png')
+    await vi.waitFor(() => expect(q.status().running).toBe(false))
+    expect(q.status().paused).toBe(true)
+
+    q.cancel([ids[1]])
+    expect(q.status().paused).toBe(false)
+    expect(q.hasActive()).toBe(false)
+  })
+
+  it('cancelPendingItems는 대기 항목만 취소하고 cancelled 이벤트를 낸다', async () => {
+    const resolvers: ((path: string) => void)[] = []
+    const q = new GenerationQueue(() => new Promise<string>((resolve) => resolvers.push(resolve)))
+    q.setDelayMs(0)
+    const cancelled: string[] = []
+    q.on('cancelled', (items: QueueItem[]) => cancelled.push(...items.map((i) => i.id)))
+
+    const ids = q.enqueue({ ...REQ, seed: 1 }, 3)
+    await vi.waitFor(() => expect(resolvers).toHaveLength(1))
+
+    q.pause()
+    const removed = q.cancelPendingItems()
+    expect(removed.map((i) => i.id)).toEqual([ids[1], ids[2]])
+    expect(cancelled).toEqual([ids[1], ids[2]])
+    expect(q.isGenerating()).toBe(true)
+
+    resolvers[0]('/1.png')
+    await vi.waitFor(() => expect(q.status().running).toBe(false))
+    expect(q.status().paused).toBe(false)
+  })
+})

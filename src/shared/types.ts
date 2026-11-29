@@ -140,6 +140,7 @@ export interface QueueItem {
 export interface QueueStatus {
   items: QueueItem[]
   running: boolean
+  paused: boolean
   delayMs: number
 }
 
@@ -603,6 +604,8 @@ export interface IpcInvokeMap {
     res: { ids: string[]; blocked?: string }
   }
   'queue:cancel': { req: { ids: string[] }; res: void }
+  'queue:pause': { req: void; res: void }
+  'queue:resume': { req: void; res: void }
   'queue:status': { req: void; res: QueueStatus }
   'images:list': {
     req: { limit: number; offset: number }
@@ -754,8 +757,12 @@ export interface IpcInvokeMap {
   'promptPresets:delete': { req: { id: number }; res: void }
   /** 프리셋 복제 — 내용 전체 복사, 이름에 복제 표시, 목록 끝에 추가. 원본이 없으면 id 0 */
   'promptPresets:duplicate': { req: { id: number }; res: { id: number } }
-  /** 업데이트 다운로드 시작 (완료 시 자동 설치/재시작) */
+  /** 업데이트 다운로드 시작 (생성 중이면 큐를 일시정지하고 준비 완료 상태로 대기) */
   'update:start': { req: void; res: void }
+  /** 준비된 업데이트를 즉시 설치·재시작 (생성 중이면 현재 장 완료 후 재시작) */
+  'update:install': { req: void; res: void }
+  /** 현재 업데이트 상태 조회 (렌더러 리로드 복원용) */
+  'update:status': { req: void; res: IpcEventMap['update:status'] | null }
   /** 전체 데이터 .nais 내보내기 (저장 다이얼로그) */
   'backup:export': {
     req: void
@@ -967,7 +974,7 @@ export interface IpcEventMap {
   'images:removeBackgroundFreeProgress': FreeBgRemovalProgress
   /** 자동 업데이트 상태 (GitHub release) */
   'update:status': {
-    state: 'available' | 'none' | 'downloading' | 'downloaded' | 'error'
+    state: 'available' | 'none' | 'downloading' | 'waiting' | 'ready' | 'downloaded' | 'error'
     version?: string
     percent?: number
     message?: string

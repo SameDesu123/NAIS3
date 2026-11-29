@@ -994,5 +994,28 @@ export const EN = {
   'ui.onboardingPromptSingleHint': 'All tags in one place.',
   'ui.onboardingPromptSplit': 'Three boxes',
   'ui.onboardingPromptSplitHint': 'Keep your usual tags fixed and edit only what changes.',
-  'ui.onboardingStorageTitle': 'Saving Images'
+  'ui.onboardingStorageTitle': 'Saving Images',
+  'ui.pause': 'Pause',
+  'ui.resume': 'Resume',
+  'ui.pauseAfterCurrentTooltip': 'Pause the queue after the current image finishes',
+  'ui.pausingAfterCurrent': 'Pausing after current',
+  'ui.pausingAfterCurrentTooltip':
+    'Will pause after the current image finishes — click to keep going',
+  'ui.queuePausedValueRemaining': 'Paused · {0} {0|image|images} left',
+  'ui.updateStartedQueuePaused':
+    'Update download started. The queue will pause after the current image finishes.',
+  'ui.updateWaitingForGeneration': 'Update ready once the current image finishes',
+  'ui.restartToInstallUpdateValue': 'Restart to install {0}',
+  'ui.restartToInstallUpdateTooltip': 'Update {0} is ready — click to restart and install',
+  'ui.updateReadyToInstallToast': 'Update {0} is ready. Restart to install whenever you are ready.',
+  'ui.updateInstallConfirmTitle': 'Restart to install update?',
+  'ui.updateInstallConfirmPending':
+    '{0} queued {0|image is|images are} still waiting.\nRestarting now cancels the remaining queue (scene reservations will be restored).',
+  'ui.updateInstallConfirmGenerating':
+    'An image is currently generating.\nNAIS3 will restart and install once this image finishes.',
+  'ui.updateInstallConfirmGeneratingAndPending':
+    'An image is currently generating with {0} more queued.\nNAIS3 will finish this image, cancel the rest, and restart (scene reservations will be restored).',
+  'ui.restartAndInstall': 'Restart and install',
+  'ui.retryUpdate': 'Retry update',
+  'ui.updateFailedClickToRetry': 'Update failed — click to retry'
 } as const satisfies MessageCatalog

@@ -160,7 +160,7 @@ import {
   listRecoverableBackups,
   restoreRecoverableBackup
 } from './backup/recovery'
-import { startUpdateDownload } from './updater'
+import { getUpdateStatus, installUpdate, startUpdateDownload } from './updater'
 import { countPromptTokens } from './nai/token-counter'
 import {
   addRefImages,
@@ -380,6 +380,12 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   handle('queue:cancel', ({ ids }) => {
     ctx.queue.cancel(ids)
   })
+  handle('queue:pause', () => {
+    ctx.queue.pause()
+  })
+  handle('queue:resume', () => {
+    ctx.queue.resume()
+  })
   handle('queue:status', () => ctx.queue.status())
 
   handle('images:list', ({ limit, offset }) => listImages(limit, offset))
@@ -431,6 +437,10 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   handle('update:start', () => {
     startUpdateDownload()
   })
+  handle('update:install', () => {
+    installUpdate()
+  })
+  handle('update:status', () => getUpdateStatus())
 
   handle('backup:export', async () => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]

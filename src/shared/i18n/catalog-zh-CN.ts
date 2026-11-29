@@ -958,5 +958,25 @@ export const ZH_CN = {
   'ui.onboardingPromptSingleHint': '所有标签写在一处。',
   'ui.onboardingPromptSplit': '三个框',
   'ui.onboardingPromptSplitHint': '常用标签固定下来，只改需要变化的部分。',
-  'ui.onboardingStorageTitle': '保存图片'
+  'ui.onboardingStorageTitle': '保存图片',
+  'ui.pause': '暂停',
+  'ui.resume': '继续',
+  'ui.pauseAfterCurrentTooltip': '当前图片生成完成后暂停队列',
+  'ui.pausingAfterCurrent': '当前完成后暂停',
+  'ui.pausingAfterCurrentTooltip': '当前图片完成后将暂停 — 点击继续生成',
+  'ui.queuePausedValueRemaining': '已暂停 · 剩余 {0} 张',
+  'ui.updateStartedQueuePaused': '已开始下载更新。当前图片生成完成后队列将暂停。',
+  'ui.updateWaitingForGeneration': '当前图片生成完成后即可安装更新',
+  'ui.restartToInstallUpdateValue': '重启并安装 {0} 更新',
+  'ui.restartToInstallUpdateTooltip': '更新 {0} 已就绪 — 点击重启并安装',
+  'ui.updateReadyToInstallToast': '更新 {0} 已准备就绪，随时可重启安装。',
+  'ui.updateInstallConfirmTitle': '要重启并安装更新吗？',
+  'ui.updateInstallConfirmPending':
+    '队列中还有 {0} 张待生成图片。\n现在重启将取消剩余队列（场景预约将会恢复）。',
+  'ui.updateInstallConfirmGenerating': '当前正在生成图片。\n这张图片完成后将自动重启并安装更新。',
+  'ui.updateInstallConfirmGeneratingAndPending':
+    '当前正在生成图片，另有 {0} 张等待中。\n这张图片完成后将取消剩余队列并重启（场景预约将会恢复）。',
+  'ui.restartAndInstall': '重启并安装',
+  'ui.retryUpdate': '重试更新',
+  'ui.updateFailedClickToRetry': '更新失败 — 点击重试'
 } satisfies MessageCatalog

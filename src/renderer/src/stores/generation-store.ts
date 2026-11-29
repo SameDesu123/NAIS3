@@ -91,6 +91,8 @@ interface GenerationState {
   hydrated: boolean
   hydrate: () => Promise<void>
   generate: () => Promise<void>
+  pauseQueue: () => Promise<void>
+  resumeQueue: () => Promise<void>
   cancelAll: () => Promise<void>
   refreshHistory: () => Promise<void>
   view: (filePath: string | null) => void
@@ -285,6 +287,14 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
       toast(res.blocked, 'error')
       if (get().viewingFilePath === null) set({ viewingFilePath: viewing })
     }
+  },
+
+  pauseQueue: async () => {
+    await window.nais.invoke('queue:pause', undefined)
+  },
+
+  resumeQueue: async () => {
+    await window.nais.invoke('queue:resume', undefined)
   },
 
   cancelAll: async () => {

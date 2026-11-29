@@ -1,4 +1,4 @@
-import { ImageIcon, Loader2, Lock, LockOpen } from 'lucide-react'
+import { ImageIcon, Loader2, Lock, LockOpen, Pause, Play } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import nais3Logo from '../assets/nais3-logo.svg'
 import { imageUrl } from '../lib/constants'
@@ -51,7 +51,10 @@ export function PreviewPane(): React.JSX.Element {
   const avgDurationMs = useGenerationStore((s) => s.avgDurationMs)
 
   const viewPinned = useGenerationStore((s) => s.viewPinned)
+  const resumeQueue = useGenerationStore((s) => s.resumeQueue)
   const generating = queue?.items.some((i) => i.state === 'generating') ?? false
+  const pendingCount = queue?.items.filter((i) => i.state === 'pending').length ?? 0
+  const queuePaused = queue?.paused ?? false
   const preparing = generating && !progress // 스텝 진행 전 = 준비 중(인코딩 등)
 
   // 생성 중엔 스트리밍 프레임 우선 — 단, 유저가 다른 이미지를 클릭(고정 보기)하면 그 파일 우선 (B11)
@@ -181,6 +184,28 @@ export function PreviewPane(): React.JSX.Element {
             {preparing ? t('ui.preparing') : `${progress?.stepIx}/${progress?.totalSteps}`}
           </span>
           <Eta startAt={genStartAt} avgMs={avgDurationMs} />
+          {queuePaused && (
+            <span className="border-l border-line pl-2.5 text-[11px] font-medium text-accent-ink">
+              {t('ui.pausingAfterCurrent')}
+            </span>
+          )}
+        </div>
+      )}
+
+      {!generating && queuePaused && pendingCount > 0 && (
+        <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-line bg-paper/85 px-4 py-1.5 backdrop-blur">
+          <Pause size={13} className="text-accent-ink" />
+          <span className="text-[12px] text-muted">
+            {t('ui.queuePausedValueRemaining', pendingCount)}
+          </span>
+          <button
+            type="button"
+            onClick={() => void resumeQueue()}
+            className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-[11.5px] font-medium text-on-accent outline-none transition-colors hover:bg-accent-hover focus-visible:ring-2 focus-visible:ring-accent/40"
+          >
+            <Play size={11} />
+            {t('ui.resume')}
+          </button>
         </div>
       )}
 

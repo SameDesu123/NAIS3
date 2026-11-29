@@ -13,6 +13,7 @@ import {
   Palette,
   Plus,
   RotateCcw,
+  RotateCw,
   Trash2,
   Upload
 } from 'lucide-react'
@@ -1160,7 +1161,9 @@ function AboutSection(): React.JSX.Element {
   const updateStatus = useUpdateStore((s) => s.status)
   const updateVersion = useUpdateStore((s) => s.version)
   const updatePercent = useUpdateStore((s) => s.percent)
+  const updateError = useUpdateStore((s) => s.error)
   const startUpdate = useUpdateStore((s) => s.start)
+  const installUpdate = useUpdateStore((s) => s.install)
 
   useEffect(() => {
     void window.nais.invoke('app:version', undefined).then((r) => setVersion(r.version))
@@ -1183,10 +1186,25 @@ function AboutSection(): React.JSX.Element {
           <span className="text-[12px] text-accent-ink">
             {t('ui.downloadingUpdateValue', updatePercent)}
           </span>
+        ) : updateStatus === 'waiting' ? (
+          <span className="text-[12px] text-accent-ink">{t('ui.updateWaitingForGeneration')}</span>
+        ) : updateStatus === 'ready' ? (
+          <Button variant="accent" className="gap-1.5" onClick={() => void installUpdate()}>
+            <RotateCw size={14} /> {t('ui.restartToInstallUpdateValue', updateVersion ?? '')}
+          </Button>
         ) : updateStatus === 'downloaded' ? (
           <span className="text-[12px] text-accent-ink">
             {t('ui.installingUpdateRestartingSoon')}
           </span>
+        ) : updateStatus === 'error' ? (
+          <div className="flex flex-col items-start gap-1.5">
+            {updateError && <span className="text-[12px] text-danger-ink">{updateError}</span>}
+            {updateVersion && (
+              <Button variant="default" className="gap-1.5" onClick={startUpdate}>
+                <Download size={14} /> {t('ui.retryUpdate')}
+              </Button>
+            )}
+          </div>
         ) : (
           <span className="text-[12px] text-faint">{t('ui.youReOnTheLatestVersion')}</span>
         )}
