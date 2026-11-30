@@ -112,7 +112,7 @@ function backupBeforeMigration(
 ): void {
   mkdirSync(backupDir, { recursive: true })
   writeSnapshot(db, join(backupDir, `pre-migration-v${fromVersion}.db`))
-  pruneBackups(backupDir, 10)
+  pruneBackups(backupDir, 'pre-migration', 10)
 }
 
 /**
@@ -201,11 +201,18 @@ function removeUpgradeCopyTemps(upgradeBackupDir: string): void {
   }
 }
 
-export function pruneBackups(backupDir: string, keep: number): void {
-  const files = readdirSync(backupDir)
-    .filter((f) => f.endsWith('.db'))
-    .sort()
+/** v9 < v10처럼 숫자는 숫자로 비교한다 — 단순 정렬은 pre-migration-v10.db를 v9보다 먼저 지운다 */
+const backupNameOrder = new Intl.Collator('en', { numeric: true }).compare
+
+/**
+ * dir 안에서 `${prefix}-`로 시작하는 .db만 이름순(숫자는 숫자로)으로 정렬해 최근 keep개를 남긴다.
+ * 접두어가 다른 백업이나 사용자가 넣어 둔 파일은 세지도 지우지도 않는다
+ */
+export function pruneBackups(dir: string, prefix: string, keep: number): void {
+  const files = readdirSync(dir)
+    .filter((f) => f.startsWith(`${prefix}-`) && f.endsWith('.db'))
+    .sort(backupNameOrder)
   for (const f of files.slice(0, Math.max(0, files.length - keep))) {
-    rmSync(join(backupDir, f))
+    rmSync(join(dir, f))
   }
 }

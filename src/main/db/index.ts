@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3'
 import { app } from 'electron'
-import { existsSync, mkdirSync } from 'fs'
+import { randomUUID } from 'crypto'
+import { existsSync, mkdirSync, renameSync, rmSync } from 'fs'
 import { join } from 'path'
 import { Worker } from 'worker_threads'
 import { isLang, type Lang } from '../../shared/i18n'
@@ -20,6 +21,11 @@ let db: Database.Database | null = null
 export function getDb(): Database.Database {
   if (!db) throw new Error('DB not initialized — call initDb() first')
   return db
+}
+
+/** 복원·종료로 닫힌 뒤에는 false */
+export function isDbOpen(): boolean {
+  return db !== null
 }
 
 export function getDbPath(): string {
@@ -107,9 +113,35 @@ export function migrateInWorker(
   })
 }
 
-/** 주기 백업용: 압축 정리된 스냅샷을 원자적으로 생성 */
-export function backupNow(): string {
-  return writeTimestampedSnapshot(getBackupDir(), 'auto', 10)
+/** 자동 스냅샷 폴더 — backups/ 바로 아래에 두지 않는다: 업그레이드 직전 스냅샷과 따로 정리한다 */
+export function getAutoBackupDir(): string {
+  return join(getBackupDir(), 'auto')
+}
+
+/** 자동 스냅샷 보관 수 — 하루 1개까지라 약 1주일. 하나하나가 DB 전체 크기다 */
+export const AUTO_SNAPSHOTS_KEPT = 7
+
+/**
+ * 주기 백업용 스냅샷을 backups/auto/에 남긴다. VACUUM INTO와 달리 SQLite 온라인 백업은 이벤트 루프를
+ * 돌며 페이지를 나눠 복사해 큰 DB에서도 메인 스레드를 오래 막지 않는다. 복사 도중 이 연결이 쓴
+ * 내용도 결과에 반영된다. 임시 이름으로 받은 뒤 바꿔 달아, 도중에 DB가 닫히거나(복원) 앱이 꺼져도
+ * 반쪽 파일이 완성된 백업으로 남지 않는다 (남은 .tmp는 다음 스냅샷 때 정리)
+ */
+export async function backupNow(): Promise<string> {
+  const database = getDb()
+  const dir = getAutoBackupDir()
+  mkdirSync(dir, { recursive: true })
+  removeSnapshotTemps(dir)
+  const dest = join(dir, `auto-${snapshotStamp()}.db`)
+  const temporary = `${dest}.${randomUUID()}.tmp`
+  try {
+    await database.backup(temporary)
+    renameSync(temporary, dest)
+  } finally {
+    rmSync(temporary, { force: true })
+  }
+  pruneBackups(dir, 'auto', AUTO_SNAPSHOTS_KEPT)
+  return dest
 }
 
 /** 가져오기 직전 스냅샷 보관 수 — 가져올 때마다 DB 전체 크기만큼 쌓인다 */
@@ -143,12 +175,15 @@ export function snapshotBeforeRestore(): string {
 function writeTimestampedSnapshot(dir: string, prefix: string, keep: number): string {
   mkdirSync(dir, { recursive: true })
   removeSnapshotTemps(dir)
-  // ISO 시각이라 이름순 정렬이 시간순 — pruneBackups가 가장 오래된 것부터 지운다
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const dest = join(dir, `${prefix}-${stamp}.db`)
+  const dest = join(dir, `${prefix}-${snapshotStamp()}.db`)
   writeSnapshot(getDb(), dest)
-  pruneBackups(dir, keep)
+  pruneBackups(dir, prefix, keep)
   return dest
+}
+
+/** ISO 시각이라 이름순 정렬이 시간순 — pruneBackups가 가장 오래된 것부터 지운다 */
+function snapshotStamp(): string {
+  return new Date().toISOString().replace(/[:.]/g, '-')
 }
 
 export function closeDb(): void {

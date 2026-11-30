@@ -167,7 +167,7 @@ describe('existing workspace migration', () => {
     expect(snapshot(getDb())).toEqual(edited)
   })
 
-  it('includes committed WAL pages in the original copy, migration and periodic snapshots', () => {
+  it('includes committed WAL pages in the original copy, migration and periodic snapshots', async () => {
     const old = seedLegacy()
     old.pragma('wal_checkpoint(TRUNCATE)')
     old
@@ -184,7 +184,8 @@ describe('existing workspace migration', () => {
     withBackup((copy) => expect(snapshot(copy)).toEqual(before), upgradeCopyPath())
     getDb().prepare('UPDATE settings SET value = ? WHERE key = ?').run('newer WAL data', 'wal_only')
     const current = snapshot(getDb())
-    withBackup((backup) => expect(snapshot(backup)).toEqual(current), backupNow())
+    const periodic = await backupNow()
+    withBackup((backup) => expect(snapshot(backup)).toEqual(current), periodic)
   })
 
   it('rolls back a failed migration and can safely replace the backup on a later attempt', () => {

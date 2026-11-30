@@ -112,9 +112,11 @@ function backupFiles(): BackupFile[] {
   const backupDir = getBackupDir()
   for (const name of listNames(backupDir)) {
     if (/^pre-migration-v\d+\.db$/.test(name)) add(join(backupDir, name), 'upgrade')
+    // 예전 위치 — 자동 스냅샷은 이제 backups/auto/에 쌓인다
     else if (/^auto-.+\.db$/.test(name)) add(join(backupDir, name), 'auto')
   }
   for (const [folder, kind] of [
+    ['auto', 'auto'],
     ['pre-import', 'import'],
     ['pre-restore', 'restore']
   ] as const) {

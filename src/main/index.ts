@@ -5,6 +5,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import sharp from './sharp'
 import icon from '../../resources/icon.png?asset'
 import { closeDb, initDb, migrateInWorker } from './db'
+import { startAutoBackup } from './db/auto-backup'
 import migrationWorkerPath from './db/migrate.worker?modulePath'
 import { getSetting, markOnboardingPending } from './db/settings'
 import { preprocessRequest } from './fragments/request'
@@ -375,6 +376,9 @@ const startup = app.whenReady().then(async () => {
 
   createWindow()
   setupUpdater() // GitHub release 자동 업데이트 확인 (패키징된 앱에서만 실제 동작)
+  // 하루 한 번까지, 바뀐 게 있으면 backups/auto/에 스냅샷 — 생성 중에는 미룬다
+  const autoBackup = startAutoBackup({ isBusy: () => queue.status().running })
+  app.once('quit', autoBackup.stop)
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

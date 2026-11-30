@@ -122,6 +122,7 @@ describe('recoverable backup list', () => {
       database.pragma('user_version = 19')
     )
     writeBackup('backups/auto-2026-01-03.db', '2026-01-03T00:00:00Z')
+    writeBackup('backups/auto/auto-2026-01-03T12.db', '2026-01-03T12:00:00Z')
     writeBackup('backups/pre-import/pre-import-2026-01-04.db', '2026-01-04T00:00:00Z')
     writeBackup(
       'backups/pre-restore/pre-restore-2026-01-05.db',
@@ -135,12 +136,20 @@ describe('recoverable backup list', () => {
     expect(items.map((item) => [item.id, item.kind, item.schemaVersion])).toEqual([
       ['backups/pre-restore/pre-restore-2026-01-05.db', 'restore', migrations.length],
       ['backups/pre-import/pre-import-2026-01-04.db', 'import', migrations.length],
+      ['backups/auto/auto-2026-01-03T12.db', 'auto', migrations.length],
       ['backups/auto-2026-01-03.db', 'auto', migrations.length],
       ['backups/pre-migration-v19.db', 'upgrade', 19],
       ['upgrade-backups/schema-v19/nais3.db', 'upgrade-original', migrations.length]
     ])
-    expect(items.map((item) => item.counts.characters)).toEqual([2, 1, 1, 1, 1])
-    expect(items.map((item) => item.hasMoreThanCurrent)).toEqual([true, false, false, false, false])
+    expect(items.map((item) => item.counts.characters)).toEqual([2, 1, 1, 1, 1, 1])
+    expect(items.map((item) => item.hasMoreThanCurrent)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ])
   })
 
   it('skips empty, newer, corrupt and unrelated files', () => {
