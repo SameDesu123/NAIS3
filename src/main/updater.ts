@@ -9,6 +9,7 @@ import { promisify } from 'util'
 import { broadcast } from './ipc'
 import { t } from './i18n'
 import {
+  BETA_TAG,
   isPrereleaseVersion,
   pickMacUpdate,
   repoFromUpdateConfig,
@@ -25,7 +26,7 @@ const IS_BETA = isPrereleaseVersion(app.getVersion())
 // A beta build points app-update.yml at the repository that built it (build.yml), so a
 // fork can test its own betas. The stable app always checks upstream.
 const REPO = IS_BETA ? (configuredRepo() ?? UPSTREAM_REPO) : UPSTREAM_REPO
-const RELEASE_PAGE = `https://github.com/${REPO}/releases${IS_BETA ? '' : '/latest'}`
+const RELEASE_PAGE = `https://github.com/${REPO}/releases/${IS_BETA ? `tag/${BETA_TAG}` : 'latest'}`
 
 /**
  * 자동 업데이트.
@@ -45,6 +46,14 @@ export function setupUpdater(): void {
 
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = true
+  if (IS_BETA) {
+    // The beta release keeps one tag and has its files replaced (beta.yml). The GitHub provider
+    // picks releases by tag, so a beta reads that release's latest.yml directly instead.
+    autoUpdater.setFeedURL({
+      provider: 'generic',
+      url: `https://github.com/${REPO}/releases/download/${BETA_TAG}`
+    })
+  }
 
   autoUpdater.on('update-available', (info) => {
     // A beta that finds a stable release as the newest one ignores it, as on macOS
@@ -106,9 +115,9 @@ let macAsset: ReleaseAsset | null = null
 
 async function checkMacUpdate(): Promise<void> {
   try {
-    // /releases/latest never returns a prerelease; a beta reads the recent release list instead.
+    // /releases/latest never returns a prerelease; a beta reads the beta release instead.
     const res = await fetch(
-      `https://api.github.com/repos/${REPO}/releases${IS_BETA ? '?per_page=50' : '/latest'}`,
+      `https://api.github.com/repos/${REPO}/releases/${IS_BETA ? `tags/${BETA_TAG}` : 'latest'}`,
       { headers: { Accept: 'application/vnd.github+json' } }
     )
     if (!res.ok) return

@@ -81,10 +81,18 @@ export interface GithubRelease {
 }
 
 /**
+ * The tag of the one beta release. The beta workflow (.github/workflows/beta.yml) moves it to
+ * each new build and replaces the release's files, so betas read their updates from it.
+ */
+export const BETA_TAG = 'beta'
+
+/**
  * The release a Mac app should update to, or null.
  * A stable app only ever receives /releases/latest. A beta follows newer betas: a stable
  * release ships as NAIS3.app and would replace the NAIS3 Beta bundle with the stable
  * identity, and the next nightly beta already supersedes it.
+ * A versioned tag gives the release's version; the beta release's tag (BETA_TAG) does not,
+ * so its ZIP name (nais3-<version>-<arch>-mac.zip) does.
  */
 export function pickMacUpdate(
   releases: GithubRelease[],
@@ -95,12 +103,21 @@ export function pickMacUpdate(
   let best: { version: string; asset: ReleaseAsset } | null = null
   for (const release of releases) {
     if (release.draft) continue
-    const version = String(release.tag_name ?? '').replace(/^v/, '')
-    if (isPrereleaseVersion(version) !== beta || !isNewerVersion(version, currentVersion)) continue
-    if (best && compareVersions(version, best.version) <= 0) continue
-    // 아키텍처에 맞는 mac zip (예: nais3-1.0.1-arm64-mac.zip)
-    const asset = (release.assets ?? []).find((a) => a.name.endsWith(`${arch}-mac.zip`))
-    if (asset) best = { version, asset }
+    const tagVersion = String(release.tag_name ?? '').replace(/^v/, '')
+    const tagged = parseVersion(tagVersion) !== null
+    // 아키텍처에 맞는 mac zip (예: nais3-1.0.1-arm64-mac.zip). While the beta release is being
+    // replaced it holds two builds' ZIPs; the newer one wins.
+    for (const asset of release.assets ?? []) {
+      if (!asset.name.endsWith(`${arch}-mac.zip`)) continue
+      const version = tagged
+        ? tagVersion
+        : (asset.name.match(/^nais3-(.+)-[^-]+-mac\.zip$/)?.[1] ?? '')
+      if (isPrereleaseVersion(version) !== beta || !isNewerVersion(version, currentVersion)) {
+        continue
+      }
+      if (best && compareVersions(version, best.version) <= 0) continue
+      best = { version, asset }
+    }
   }
   return best
 }

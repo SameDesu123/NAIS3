@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BETA_IDENTITY,
+  BETA_TAG,
   STABLE_IDENTITY,
   appIdentity,
   compareVersions,
@@ -109,6 +110,31 @@ describe('macOS update selection', () => {
     expect(pickMacUpdate([release('v1.0.30')], '1.0.29', 'arm64')?.version).toBe('1.0.30')
     expect(pickMacUpdate([release('v1.0.29')], '1.0.29', 'arm64')).toBeNull()
     expect(pickMacUpdate([release(`v${beta('20261101', 3)}`)], '1.0.29', 'arm64')).toBeNull()
+  })
+
+  it('reads the beta release version from its ZIP names', () => {
+    const next = beta('20261101', 3)
+    const rolling = (...versions: string[]): GithubRelease => ({
+      tag_name: BETA_TAG,
+      prerelease: true,
+      assets: versions.flatMap((version) =>
+        ['arm64', 'x64'].map((arch) => ({
+          name: `nais3-${version}-${arch}-mac.zip`,
+          browser_download_url: `https://example.invalid/${version}-${arch}.zip`,
+          size: 1
+        }))
+      )
+    })
+    const update = pickMacUpdate([rolling(next)], current, 'arm64')
+    expect(update?.version).toBe(next)
+    expect(update?.asset.name).toBe(`nais3-${next}-arm64-mac.zip`)
+    expect(pickMacUpdate([rolling(current)], current, 'arm64')).toBeNull()
+    // Mid-replacement the release holds both builds; the newer one is picked either way.
+    expect(pickMacUpdate([rolling(current, next)], current, 'x64')?.asset.name).toBe(
+      `nais3-${next}-x64-mac.zip`
+    )
+    expect(pickMacUpdate([rolling(next, current)], current, 'x64')?.version).toBe(next)
+    expect(pickMacUpdate([rolling(next)], '1.0.29', 'arm64')).toBeNull()
   })
 
   it('skips drafts, releases without a matching ZIP, and malformed tags', () => {

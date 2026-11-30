@@ -1,8 +1,9 @@
 name: Beta
 
-# Publishes a beta prerelease of the default branch around 00:00 UTC on days it
-# has new commits, then deletes all but the newest betas. Stable users never see
-# prereleases: their updater reads /releases/latest and latest.yml only.
+# Rebuilds the beta prerelease from the default branch around 00:00 UTC on days it
+# has new commits. There is one beta: the `beta` tag moves to the new commit and its
+# release's files are replaced. Stable users never see it: their updater reads
+# /releases/latest only, and betas read the beta release (src/main/updater.ts).
 on:
   schedule:
     # GitHub may start scheduled runs late; minute 7 avoids the top-of-hour rush.
@@ -16,6 +17,10 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # Keep equal to BETA_TAG in src/shared/app-version.ts.
+  TAG: beta
 
 concurrency:
   group: beta
@@ -36,11 +41,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force }}
         run: |
-          previous="$(gh release list --limit 100 --json tagName,isPrerelease \
-            --jq '[.[] | select(.isPrerelease and (.tagName | test("-beta\\.")))][0].tagName // empty')"
-          if [ -n "$previous" ] && [ "$FORCE" != 'true' ] &&
-            [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$previous" --jq .sha)" = "$GITHUB_SHA" ]; then
-            echo "No commits since $previous; skipping."
+          # The commit the rolling beta tag points at, or empty before the first beta.
+          previous="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null)" ||
+            previous=''
+          if [ -n "$previous" ] && [ "$FORCE" != 'true' ] && [ "$previous" = "$GITHUB_SHA" ]; then
+            echo "No commits since the last beta ($previous); skipping."
             echo 'build=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -71,7 +76,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.prepare.outputs.version }}
       PREVIOUS: ${{ needs.prepare.outputs.previous }}
-      KEEP: 14
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -95,18 +99,55 @@ jobs:
           (database, settings and the default Pictures/NAIS3 Beta folder), so it starts empty
           and never migrates your stable data. It updates to newer betas only. Choosing the
           stable app's save folder in the beta mixes the two apps' image files.
+
+          This release always holds the newest beta; each build replaces the previous one.
           EOF
-          args=(--prerelease --latest=false --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$notes" --generate-notes)
-          if [ -n "$PREVIOUS" ]; then args+=(--notes-start-tag "$PREVIOUS"); fi
-          gh release create "v$VERSION" dist/* "${args[@]}"
-      # Only published betas with the exact generated tag shape are eligible, so a
-      # stable release or a draft can never be deleted here.
-      - run: |
-          gh release list --limit 200 --json tagName,isPrerelease,isDraft,createdAt \
-            --jq '[.[] | select(.isPrerelease and (.isDraft | not)
-                    and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-beta\\.[0-9]{8}\\.[0-9]+$")))]
-                  | sort_by(.createdAt) | reverse | .[(env.KEEP | tonumber):][] | .tagName' |
+          if [ -n "$PREVIOUS" ]; then
+            echo "Changes since the previous beta: https://github.com/$GITHUB_REPOSITORY/compare/$PREVIOUS...$GITHUB_SHA" >> "$notes"
+          fi
+          echo "notes=$notes" >> "$GITHUB_ENV"
+      # Replaces the beta in place. Installers carry the version in their names, so the new
+      # ones go up beside the old ones; the update feeds (latest*.yml) switch to them last, and
+      # only then do the old files go. An updater checking mid-run sees one complete build.
+      - name: Publish the beta release
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            # A tag left without its release still has to move, or the release would attach to it.
+            if [ -n "$PREVIOUS" ]; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            fi
+            gh release create "$TAG" dist/* --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "v$VERSION" --notes-file "$notes"
+            exit 0
+          fi
+          old="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          installers=()
+          feeds=()
+          for file in dist/*; do
+            case "$file" in
+              *.yml) feeds+=("$file") ;;
+              *) installers+=("$file") ;;
+            esac
+          done
+          gh release upload "$TAG" "${installers[@]}" --clobber
+          gh release upload "$TAG" "${feeds[@]}" --clobber
+          gh release edit "$TAG" --title "v$VERSION" --notes-file "$notes" --prerelease --latest=false
+          while read -r name; do
+            if [ -n "$name" ] && [ ! -e "dist/$name" ]; then
+              echo "Deleting old asset $name"
+              gh release delete-asset "$TAG" "$name" --yes
+            fi
+          done <<< "$old"
+      # Betas were once published under dated tags. Only published prereleases with that
+      # exact tag shape are eligible, so a stable release or a draft can never be deleted here.
+      - name: Delete dated betas
+        run: |
+          gh release list --limit 200 --json tagName,isPrerelease,isDraft \
+            --jq '.[] | select(.isPrerelease and (.isDraft | not)
+                    and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-beta\\.[0-9]{8}\\.[0-9]+$")))
+                  | .tagName' |
           while read -r tag; do
-            echo "Deleting old beta $tag"
+            echo "Deleting dated beta $tag"
             gh release delete "$tag" --cleanup-tag --yes
           done
