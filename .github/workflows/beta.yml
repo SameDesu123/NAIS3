@@ -1,12 +1,13 @@
 name: Beta
 
-# Rebuilds the beta prerelease from the default branch around 00:00 UTC on days it
+# Rebuilds the beta prerelease from the default branch around 09:00 KST on days it
 # has new commits. There is one beta: the `beta` tag moves to the new commit and its
 # release's files are replaced. Stable users never see it: their updater reads
 # /releases/latest only, and betas read the beta release (src/main/updater.ts).
 on:
   schedule:
-    # GitHub may start scheduled runs late; minute 7 avoids the top-of-hour rush.
+    # 00:07 UTC is 09:07 KST, a morning run away from the night hours. GitHub may start
+    # scheduled runs late; minute 7 avoids the top-of-hour rush.
     - cron: '7 0 * * *'
   workflow_dispatch:
     inputs:
