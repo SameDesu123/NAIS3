@@ -15,6 +15,9 @@ on:
         description: Build even if nothing changed since the last beta
         type: boolean
         default: false
+  # TEMPORARY: lets the fork exercise this workflow before it reaches the default branch.
+  push:
+    branches: [ci/beta-rolling-tag]
 
 permissions:
   contents: read
