@@ -27,6 +27,7 @@ import {
 } from 'react'
 import type { MessageId } from '@shared/i18n'
 import { useT } from '../../lib/i18n'
+import { useCompactLayout } from '../../lib/platform'
 import { cn } from '../../lib/utils'
 import { useLayoutStore } from '../../stores/layout-store'
 import { Button } from '../ui/button'
@@ -119,6 +120,8 @@ export function Onboarding(): React.JSX.Element {
   const footerRef = useRef<HTMLElement>(null)
   const chromeOffset = useHeightGap(headerRef, footerRef)
   const zoom = useLargeScreenZoom()
+  // 휴대폰 — 카드 없이 화면 전체를 쓰고, 큰 '다음' 버튼을 엄지 자리(맨 아래)에 둔다
+  const compact = useCompactLayout()
   const step = steps[index]
   const { icon, title, View, gated } = STEP_VIEWS[step]
   const blocked = gated && !done[step]
@@ -131,18 +134,80 @@ export function Onboarding(): React.JSX.Element {
     setIndex((i) => Math.min(steps.length - 1, Math.max(0, i + delta)))
   }
 
+  // 발(footer)의 조각들 — 넓은 화면은 한 줄, 휴대폰은 세로로 쌓는다
+  const backOrHint =
+    index > 0 ? (
+      <Button
+        variant="ghost"
+        size="lg"
+        className={cn(FOOTER_BUTTON, 'gap-2', compact && 'px-3')}
+        disabled={busy}
+        onClick={() => go(-1)}
+      >
+        <ArrowLeft size={17} /> {t('ui.back')}
+      </Button>
+    ) : (
+      <span className="text-[15px] text-muted">{t('ui.onboardingSettingsLater')}</span>
+    )
+  const dots = (
+    <ol
+      className={cn(
+        'flex items-center justify-center gap-2',
+        !compact && 'order-first w-full sm:order-none sm:w-auto'
+      )}
+      aria-label={t('ui.onboardingStepOf', index + 1, steps.length)}
+    >
+      {steps.map((s, i) => (
+        <li
+          key={s}
+          aria-current={i === index ? 'step' : undefined}
+          className={cn(
+            'size-2 rounded-full transition-colors duration-300',
+            i === index ? 'bg-ink' : 'bg-line'
+          )}
+        />
+      ))}
+    </ol>
+  )
+  const skipButton = blocked && (
+    <Button
+      variant="ghost"
+      size="lg"
+      className={cn(FOOTER_BUTTON, compact && 'px-3')}
+      disabled={busy}
+      onClick={() => go(1)}
+    >
+      {t('ui.onboardingSkip')}
+    </Button>
+  )
+  const nextButton = (
+    <Button
+      variant="accent"
+      size="lg"
+      className={cn(FOOTER_BUTTON, compact ? 'w-full' : 'min-w-[160px]')}
+      disabled={busy || blocked}
+      onClick={last ? leave : () => go(1)}
+    >
+      {index === 0
+        ? t('ui.onboardingStart')
+        : last
+          ? t('ui.onboardingFinish')
+          : t('ui.onboardingNext')}
+    </Button>
+  )
+
   return (
     <MotionConfig reducedMotion="user">
       <IntroContext.Provider value={{ revealed, reveal }}>
         <div className="relative flex min-h-0 flex-1">
           {/* 무늬 수십 개가 끝없이 움직이므로 로고가 앉은 뒤에 붙인다 — 조립 중엔 메인 스레드를 비워 둔다 */}
-          {revealed && (
+          {revealed && !compact && (
             <OnboardingBackdrop progress={index / (steps.length - 1)} leaving={leaving} />
           )}
           <motion.div
             className={cn(
               'relative flex min-h-0 flex-1 items-center justify-center',
-              'px-3 pb-6 pt-2 sm:px-8 sm:pb-12 sm:pt-6 short:pb-4 short:pt-1',
+              !compact && 'px-3 pb-6 pt-2 sm:px-8 sm:pb-12 sm:pt-6 short:pb-4 short:pt-1',
               leaving && 'pointer-events-none'
             )}
             // 첫 등장은 안쪽 요소들이 각자 맡는다 — 여기서 투명도를 건드리면 로고까지 같이 가려진다
@@ -152,18 +217,23 @@ export function Onboarding(): React.JSX.Element {
           >
             <section
               aria-label={t('ui.onboardingWelcomeTitle')}
-              className="relative isolate flex h-full max-h-[720px] w-full max-w-[880px] flex-col rounded-2xl"
-              style={{ zoom }}
+              className={cn(
+                'relative isolate flex h-full w-full flex-col',
+                !compact && 'max-h-[720px] max-w-[880px] rounded-2xl'
+              )}
+              style={compact ? undefined : { zoom }}
             >
               {/* 카드 바탕 — 로고가 앉은 뒤에 드러난다. 내용 뒤에 깔리도록 맨 아래 층.
                   section에 overflow-hidden을 두면 이 층의 shadow가 잘리므로 두지 않는다 */}
-              <motion.div
-                aria-hidden
-                className="absolute inset-0 -z-10 rounded-2xl border border-line bg-surface shadow-xl"
-                initial={{ opacity: 0, scale: 0.97 }}
-                animate={revealed ? { opacity: 1, scale: 1 } : undefined}
-                transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              />
+              {!compact && (
+                <motion.div
+                  aria-hidden
+                  className="absolute inset-0 -z-10 rounded-2xl border border-line bg-surface shadow-xl"
+                  initial={{ opacity: 0, scale: 0.97 }}
+                  animate={revealed ? { opacity: 1, scale: 1 } : undefined}
+                  transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                />
+              )}
               <motion.header
                 ref={headerRef}
                 className="flex h-12 shrink-0 items-center justify-end px-3 pt-2 sm:px-5"
@@ -222,71 +292,35 @@ export function Onboarding(): React.JSX.Element {
                 </AnimatePresence>
               </div>
 
-              <motion.footer
-                ref={footerRef}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 pb-5 pt-3 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-10 sm:pb-7"
-                inert={!revealed}
-                {...chromeIn(revealed)}
-              >
-                <div className="flex justify-start">
-                  {index > 0 ? (
-                    <Button
-                      variant="ghost"
-                      size="lg"
-                      className={cn(FOOTER_BUTTON, 'gap-2')}
-                      disabled={busy}
-                      onClick={() => go(-1)}
-                    >
-                      <ArrowLeft size={17} /> {t('ui.back')}
-                    </Button>
-                  ) : (
-                    <span className="text-[15px] text-muted">
-                      {t('ui.onboardingSettingsLater')}
-                    </span>
-                  )}
-                </div>
-                <ol
-                  className="order-first flex w-full items-center justify-center gap-2 sm:order-none sm:w-auto"
-                  aria-label={t('ui.onboardingStepOf', index + 1, steps.length)}
+              {compact ? (
+                <motion.footer
+                  ref={footerRef}
+                  className="flex flex-col gap-3 px-4 pb-4 pt-2"
+                  inert={!revealed}
+                  {...chromeIn(revealed)}
                 >
-                  {steps.map((s, i) => (
-                    <li
-                      key={s}
-                      aria-current={i === index ? 'step' : undefined}
-                      className={cn(
-                        'size-2 rounded-full transition-colors duration-300',
-                        i === index ? 'bg-ink' : 'bg-line'
-                      )}
-                    />
-                  ))}
-                </ol>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  {blocked && (
-                    <Button
-                      variant="ghost"
-                      size="lg"
-                      className={FOOTER_BUTTON}
-                      disabled={busy}
-                      onClick={() => go(1)}
-                    >
-                      {t('ui.onboardingSkip')}
-                    </Button>
-                  )}
-                  <Button
-                    variant="accent"
-                    size="lg"
-                    className={cn(FOOTER_BUTTON, 'min-w-[160px]')}
-                    disabled={busy || blocked}
-                    onClick={last ? leave : () => go(1)}
-                  >
-                    {index === 0
-                      ? t('ui.onboardingStart')
-                      : last
-                        ? t('ui.onboardingFinish')
-                        : t('ui.onboardingNext')}
-                  </Button>
-                </div>
-              </motion.footer>
+                  {dots}
+                  <div className="flex min-h-12 items-center justify-between gap-2">
+                    {backOrHint}
+                    {skipButton}
+                  </div>
+                  {nextButton}
+                </motion.footer>
+              ) : (
+                <motion.footer
+                  ref={footerRef}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 pb-5 pt-3 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-10 sm:pb-7"
+                  inert={!revealed}
+                  {...chromeIn(revealed)}
+                >
+                  <div className="flex justify-start">{backOrHint}</div>
+                  {dots}
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {skipButton}
+                    {nextButton}
+                  </div>
+                </motion.footer>
+              )}
             </section>
           </motion.div>
         </div>

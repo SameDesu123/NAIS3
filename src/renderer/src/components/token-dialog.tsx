@@ -33,6 +33,7 @@ import { useBoolSetting, useSaveDir, useSetting } from '../lib/setting-hooks'
 import { playChime } from '../lib/completion-alert'
 import { useLanguageStore, useT } from '../lib/i18n'
 import { cn } from '../lib/utils'
+import { isAndroid } from '../lib/platform'
 import { THEME_PRESETS } from '../lib/theme-presets'
 import { useDirectorStore } from '../stores/director-store'
 import { useGenerationStore } from '../stores/generation-store'
@@ -245,7 +246,8 @@ const TOGGLABLE_PAGES: { id: CenterMode; label: MessageId }[] = [
   { id: 'scene', label: 'ui.scene' },
   { id: 'director', label: 'ui.director' },
   { id: 'library', label: 'ui.library' },
-  { id: 'websearch', label: 'ui.web' }
+  // 안드로이드 앱엔 웹 탭이 없다 (page-nav PAGES)
+  ...(isAndroid ? [] : [{ id: 'websearch' as const, label: 'ui.web' as const }])
 ]
 
 function PageToggles(): React.JSX.Element {
