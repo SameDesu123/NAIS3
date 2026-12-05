@@ -138,10 +138,10 @@ export function AppearanceStep(): React.JSX.Element {
           'mt-8 flex w-full items-center justify-between gap-4 px-5 py-4 shorter:mt-5 shorter:py-3'
         )}
       >
-        <span className="text-[15px] text-ink">{t('ui.themePreset')}</span>
+        <span className="shrink-0 text-[15px] text-ink">{t('ui.themePreset')}</span>
         <Select value={presetId} onValueChange={setPreset}>
           <SelectTrigger
-            className="h-10 w-64 text-[14px] [--dot-ring:var(--paper)]"
+            className="h-10 w-64 min-w-0 text-[14px] [--dot-ring:var(--paper)]"
             aria-label={t('ui.themePreset')}
           >
             <SelectValue />

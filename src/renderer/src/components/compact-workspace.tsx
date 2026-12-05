@@ -49,14 +49,15 @@ export function CompactWorkspace(): React.JSX.Element {
   }, [])
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-2">
-      <div className={cn('flex min-h-0 flex-1', pane !== 'prompt' && 'hidden')}>
+    // 가로로 눕히면 세로 공간이 귀하다 — 탭을 오른쪽 세로 막대로 옮긴다
+    <div className="flex min-w-0 flex-1 flex-col gap-2 landscape:flex-row">
+      <div className={cn('flex min-h-0 min-w-0 flex-1', pane !== 'prompt' && 'hidden')}>
         <PromptPanel />
       </div>
       <main className={cn('relative flex min-h-0 min-w-0 flex-1', pane !== 'view' && 'hidden')}>
         <CenterView />
       </main>
-      <div className={cn('flex min-h-0 flex-1', pane !== 'history' && 'hidden')}>
+      <div className={cn('flex min-h-0 min-w-0 flex-1', pane !== 'history' && 'hidden')}>
         <HistoryPanel />
       </div>
       <PaneTabs />
@@ -84,7 +85,7 @@ function PaneTabs(): React.JSX.Element {
   return (
     <nav
       aria-label={t('ui.workspacePanes')}
-      className="flex shrink-0 gap-1 rounded-xl border border-line bg-surface p-1"
+      className="flex shrink-0 gap-1 rounded-xl border border-line bg-surface p-1 landscape:w-20 landscape:flex-col"
     >
       {tabs.map((tab) => {
         const active = pane === tab.id
@@ -95,7 +96,7 @@ function PaneTabs(): React.JSX.Element {
             aria-current={active ? 'page' : undefined}
             onClick={() => setPane(tab.id)}
             className={cn(
-              'relative flex h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-[11.5px] font-medium transition-colors',
+              'relative flex h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-[11.5px] font-medium transition-colors landscape:h-auto',
               active ? 'bg-ink/[0.08] text-ink' : 'text-muted hover:text-ink'
             )}
           >
