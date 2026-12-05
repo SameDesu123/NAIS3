@@ -28,7 +28,7 @@ const scope = self as unknown as {
   postMessage: (message: ResourceResponse) => void
 }
 
-async function fetchBytes(base: string, name: string): Promise<Uint8Array> {
+async function fetchBytes(base: string, name: string): Promise<Uint8Array<ArrayBuffer>> {
   const response = await fetch(new URL(name, base))
   if (!response.ok) throw new Error(`Could not load ${name} (${response.status})`)
   return new Uint8Array(await response.arrayBuffer())
