@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  ChevronDown,
   Download,
   FolderOpen,
   KeyRound,
@@ -119,6 +120,8 @@ export function Onboarding(): React.JSX.Element {
   const headerRef = useRef<HTMLElement>(null)
   const footerRef = useRef<HTMLElement>(null)
   const chromeOffset = useHeightGap(headerRef, footerRef)
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const moreBelow = useMoreBelow(scrollerRef)
   const zoom = useLargeScreenZoom()
   // 휴대폰 — 카드 없이 화면 전체를 쓰고, 큰 '다음' 버튼을 엄지 자리(맨 아래)에 둔다
   const compact = useCompactLayout()
@@ -253,43 +256,60 @@ export function Onboarding(): React.JSX.Element {
                   </Button>
                 )}
               </motion.header>
-              <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
-                <AnimatePresence mode="wait" initial={false} custom={direction}>
-                  <motion.div
-                    key={step}
-                    custom={direction}
-                    variants={SLIDE}
-                    initial="enter"
-                    animate="center"
-                    exit="exit"
-                    className={cn(
-                      'm-auto flex w-full max-w-[720px] flex-col items-center px-5 pb-6 pt-2 sm:px-10 sm:pt-4 short:pb-4 short:pt-0',
-                      // 팁은 두 단 글이 길어 다른 단계보다 넓게
-                      step === 'tips' && 'max-w-[800px]'
-                    )}
-                    // 소개 화면은 내용이 적어 치우침이 눈에 띈다 — 머리·발 높이 차만큼 반대쪽에 여백을
-                    // 두어 스크롤 영역이 아니라 카드 기준으로 가운데 오게
-                    style={
-                      step === 'welcome'
-                        ? {
-                            paddingTop: Math.max(0, chromeOffset),
-                            paddingBottom: Math.max(0, -chromeOffset)
-                          }
-                        : undefined
-                    }
-                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    <StepHeading icon={icon} title={t(title)} focusOnMount={navigated} />
-                    {View && (
-                      <View
-                        done={!!done[step]}
-                        onDone={markDone}
-                        busy={busy}
-                        onBusyChange={setBusy}
-                      />
-                    )}
-                  </motion.div>
-                </AnimatePresence>
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                <div
+                  ref={scrollerRef}
+                  className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden"
+                >
+                  <AnimatePresence mode="wait" initial={false} custom={direction}>
+                    <motion.div
+                      key={step}
+                      custom={direction}
+                      variants={SLIDE}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      className={cn(
+                        'm-auto flex w-full max-w-[720px] flex-col items-center px-5 pb-6 pt-2 sm:px-10 sm:pt-4 short:pb-4 short:pt-0',
+                        // 팁은 두 단 글이 길어 다른 단계보다 넓게
+                        step === 'tips' && 'max-w-[800px]'
+                      )}
+                      // 소개 화면은 내용이 적어 치우침이 눈에 띈다 — 머리·발 높이 차만큼 반대쪽에 여백을
+                      // 두어 스크롤 영역이 아니라 카드 기준으로 가운데 오게
+                      style={
+                        step === 'welcome'
+                          ? {
+                              paddingTop: Math.max(0, chromeOffset),
+                              paddingBottom: Math.max(0, -chromeOffset)
+                            }
+                          : undefined
+                      }
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      <StepHeading icon={icon} title={t(title)} focusOnMount={navigated} />
+                      {View && (
+                        <View
+                          done={!!done[step]}
+                          onDone={markDone}
+                          busy={busy}
+                          onBusyChange={setBusy}
+                        />
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+                {/* 아래에 가려진 내용이 남았으면 바탕색으로 흐려지는 띠와 화살표로 알린다 (휴대폰의 긴
+                    팁 단계 등). 손가락이나 휠은 그대로 아래 내용에 닿는다 */}
+                <div
+                  aria-hidden
+                  className={cn(
+                    'pointer-events-none absolute inset-x-0 bottom-0 flex h-20 items-end justify-center bg-gradient-to-t to-transparent pb-1 transition-opacity duration-300 motion-reduce:transition-none',
+                    compact ? 'from-paper via-paper/80' : 'from-surface via-surface/80',
+                    moreBelow && revealed ? 'opacity-100' : 'opacity-0'
+                  )}
+                >
+                  <ChevronDown size={22} className="text-muted" />
+                </div>
               </div>
 
               {compact ? (
@@ -352,6 +372,42 @@ const ZOOM_MAX = 1.25
 function zoomFor(): number {
   const fit = Math.min(window.innerWidth / ZOOM_BASE.width, window.innerHeight / ZOOM_BASE.height)
   return Math.min(ZOOM_MAX, Math.max(1, fit))
+}
+
+/**
+ * 스크롤 영역 아래에 가려진 내용이 남았는지. 단계를 옮기면 안쪽 내용이 통째로 바뀌므로 새로 들어온
+ * 내용의 크기도 지켜본다 (계정 연결 결과처럼 단계 안에서 늘어나는 것도)
+ */
+function useMoreBelow(scroller: RefObject<HTMLElement | null>): boolean {
+  const [more, setMore] = useState(false)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const measure = (): void => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4)
+    const resize = new ResizeObserver(measure)
+    resize.observe(el)
+    for (const child of Array.from(el.children)) resize.observe(child)
+    const swap = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of Array.from(record.removedNodes)) {
+          if (node instanceof Element) resize.unobserve(node)
+        }
+        for (const node of Array.from(record.addedNodes)) {
+          if (node instanceof Element) resize.observe(node)
+        }
+      }
+      measure()
+    })
+    swap.observe(el, { childList: true })
+    el.addEventListener('scroll', measure, { passive: true })
+    measure()
+    return () => {
+      resize.disconnect()
+      swap.disconnect()
+      el.removeEventListener('scroll', measure)
+    }
+  }, [scroller])
+  return more
 }
 
 /** 아래 요소 높이 − 위 요소 높이. 창 크기에 따라 발이 두 줄로 접히기도 해서 계속 잰다 */
