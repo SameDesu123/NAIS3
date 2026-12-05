@@ -351,8 +351,9 @@ export function DirectorMode(): React.JSX.Element {
   const shown = source ? `data:image/png;base64,${source}` : null
 
   return (
-    // 좁은 화면(휴대폰 세로)에선 캔버스 아래에 툴 패널을 쌓는다
-    <div className="flex min-h-0 flex-1 gap-3 max-sm:flex-col max-sm:gap-2">
+    // 좁은 화면(휴대폰 세로)에선 캔버스 아래에 툴 패널을 쌓는다. min-w-0이 없으면 툴 설명(한 줄로
+    // 말줄임)의 전체 길이가 최소 폭이 되어, 영어처럼 설명이 긴 언어에서 화면 오른쪽으로 삐져나간다
+    <div className="flex min-h-0 min-w-0 flex-1 gap-3 max-sm:flex-col max-sm:gap-2">
       {/* 캔버스 */}
       <div
         className={cn(
