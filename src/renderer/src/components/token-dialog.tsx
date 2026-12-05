@@ -741,11 +741,17 @@ function ShortcutsSection(): React.JSX.Element {
   const setBinding = useShortcutsStore((s) => s.setBinding)
   const resetDefaults = useShortcutsStore((s) => s.resetDefaults)
 
+  // 탭 전환이나 설정 창 닫기로 섹션이 사라지면 녹화도 끝낸다.
+  // 남겨 두면 bindShortcuts가 계속 녹화 중으로 보고 전역 단축키를 모두 무시한다.
+  useEffect(() => () => setRecording(null), [setRecording])
+
   // 녹화 중 키 입력을 캡처
   useEffect(() => {
     if (!recording) return
     const onKey = (e: KeyboardEvent): void => {
       e.preventDefault()
+      // 녹화한 키가 대화상자(Escape)나 방금 바뀐 전역 단축키로 이어지지 않게 여기서 끝낸다.
+      e.stopPropagation()
       if (e.key === 'Escape') {
         setRecording(null)
         return
