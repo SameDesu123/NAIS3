@@ -77,8 +77,14 @@ function androidResources(): Plugin {
   }
 }
 
+/** The version the APK carries: scripts/prepare-android.mjs sets it from the same file */
+const { version } = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as { version: string }
+
 export default defineConfig({
   root: resolve('src/renderer'),
+  define: {
+    __NAIS_ANDROID_VERSION__: JSON.stringify(version)
+  },
   base: './',
   resolve: {
     alias: {

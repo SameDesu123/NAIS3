@@ -411,7 +411,8 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
   const request = (rawRequest ?? {}) as Record<string, unknown>
 
   if (channel === 'db:status') return { version: 1, path: 'IndexedDB/nais3-web' }
-  if (channel === 'app:version') return { version: 'web-dev' }
+  if (channel === 'app:version')
+    return { version: import.meta.env.MODE === 'android' ? __NAIS_ANDROID_VERSION__ : 'web-dev' }
   if (channel === 'settings:get') {
     const state = await readBrowserState()
     return { value: state.settings[String(request.key)] ?? null }
