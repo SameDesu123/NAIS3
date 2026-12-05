@@ -1,5 +1,6 @@
 import { FolderOpen } from 'lucide-react'
 import { useT } from '../../lib/i18n'
+import { isAndroid } from '../../lib/platform'
 import { useBoolSetting, useSaveDir, useSetting } from '../../lib/setting-hooks'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
@@ -46,16 +47,19 @@ export function StorageStep(): React.JSX.Element {
         >
           {dir}
         </div>
-        <Button
-          size="lg"
-          className="h-12 gap-2 px-5 text-[15px]"
-          onClick={async () => {
-            const r = await window.nais.invoke('settings:pickSaveDir', { target: 'main' })
-            if (r.dir) refreshDir()
-          }}
-        >
-          <FolderOpen size={17} /> {t('ui.change')}
-        </Button>
+        {/* The Android app saves to a fixed gallery folder */}
+        {!isAndroid && (
+          <Button
+            size="lg"
+            className="h-12 gap-2 px-5 text-[15px]"
+            onClick={async () => {
+              const r = await window.nais.invoke('settings:pickSaveDir', { target: 'main' })
+              if (r.dir) refreshDir()
+            }}
+          >
+            <FolderOpen size={17} /> {t('ui.change')}
+          </Button>
+        )}
       </div>
       <p className="mt-2 text-[13px] text-muted">
         {t('ui.regularGenerationsAreSavedDirectlyIntoThisFolder')}
