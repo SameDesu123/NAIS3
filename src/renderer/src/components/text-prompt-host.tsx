@@ -14,6 +14,10 @@ export function TextPromptHost(): React.JSX.Element {
   )
 }
 
+function isImeComposing(e: KeyboardEvent): boolean {
+  return e.isComposing || e.keyCode === 229
+}
+
 function TextPrompt(): React.JSX.Element {
   const t = useT()
   const req = useDialogStore((s) => s.textPrompt)
@@ -26,7 +30,13 @@ function TextPrompt(): React.JSX.Element {
 
   return (
     <Dialog open={!!req} onOpenChange={(o) => !o && resolve(null)}>
-      <DialogContent className="max-w-[380px] p-5">
+      <DialogContent
+        className="max-w-[380px] p-5"
+        // IME 조합 중의 Escape는 조합 취소이므로 대화상자를 닫지 않는다.
+        onEscapeKeyDown={(e) => {
+          if (isImeComposing(e)) e.preventDefault()
+        }}
+      >
         <DialogTitle className="mb-3">{req?.title}</DialogTitle>
         <input
           autoFocus
@@ -35,6 +45,8 @@ function TextPrompt(): React.JSX.Element {
           placeholder={req?.placeholder}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
+            // 한글/CJK 조합을 확정하는 Enter·Escape는 제출/취소로 보지 않는다.
+            if (isImeComposing(e.nativeEvent)) return
             if (e.key === 'Enter' && value.trim()) resolve(value.trim())
             else if (e.key === 'Escape') resolve(null)
           }}
