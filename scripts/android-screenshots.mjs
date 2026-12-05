@@ -44,8 +44,10 @@ const url = `http://127.0.0.1:${server.address().port}/`
 
 // The labels are the Korean catalog's (src/shared/i18n/catalog-ko.ts): a new workspace takes
 // its language from the browser locale
+// The height is what the web view gets on a 412×915 phone once the status and navigation bars
+// take their share
 const PHONE = {
-  viewport: { width: 412, height: 915 },
+  viewport: { width: 412, height: 846 },
   deviceScaleFactor: 2,
   isMobile: true,
   hasTouch: true,
@@ -88,18 +90,26 @@ async function part(page, name, run) {
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 
 /** Waits for the intro logo to settle and the onboarding controls to appear */
-async function waitForIntro(page) {
-  await page.waitForFunction(() => {
-    const start = [...document.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === '시작하기'
+async function waitForIntro(page, start = '시작하기') {
+  await page.waitForFunction((label) => {
+    const button = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === label
     )
-    return start !== undefined && start.closest('[inert]') === null
-  })
+    return button !== undefined && button.closest('[inert]') === null
+  }, start)
 }
 
-async function skipOnboarding(page) {
-  await button(page, '온보딩 생략').click()
-  await page.getByRole('navigation', { name: '페이지' }).waitFor()
+async function skipOnboarding(page, skip = '온보딩 생략', pages = '페이지') {
+  await button(page, skip).click()
+  await page.getByRole('navigation', { name: pages }).waitFor()
+}
+
+/** Scrolls the onboarding step to its end, where the hint for more content goes away */
+async function scrollStepToEnd(page) {
+  await page.evaluate(() => {
+    const scroller = document.querySelector('h2')?.closest('.overflow-y-auto')
+    if (scroller) scroller.scrollTop = scroller.scrollHeight
+  })
 }
 
 const browser = await chromium.launch({ channel: 'chrome' })
@@ -117,6 +127,8 @@ try {
       const finish = button(page, 'NAIS3 시작하기')
       if (await finish.isVisible()) {
         await shot(page, name)
+        await scrollStepToEnd(page)
+        await shot(page, `${name}-end`)
         await finish.click()
         break
       }
@@ -177,6 +189,19 @@ try {
     await shot(light.page, 'phone-light-director')
   })
   await light.context.close()
+
+  // Phone in English, whose longer labels are the first to overflow a narrow screen
+  const english = await open({ ...PHONE, locale: 'en-US' })
+  await part(english.page, 'english', async () => {
+    await waitForIntro(english.page, 'Get started')
+    await skipOnboarding(english.page, 'Skip setup', 'Pages')
+    const pages = english.page.getByRole('navigation', { name: 'Pages' })
+    await button(pages, 'Director').click()
+    await shot(english.page, 'phone-en-director')
+    await button(pages, 'Scene').click()
+    await shot(english.page, 'phone-en-scene')
+  })
+  await english.context.close()
 
   // Tablet, landscape: wide enough for the desktop layout
   const tablet = await open({ ...PHONE, viewport: { width: 1280, height: 800 } })
