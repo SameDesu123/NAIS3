@@ -299,11 +299,12 @@ export function Onboarding(): React.JSX.Element {
                   </AnimatePresence>
                 </div>
                 {/* 아래에 가려진 내용이 남았으면 바탕색으로 흐려지는 띠와 화살표로 알린다 (휴대폰의 긴
-                    팁 단계 등). 손가락이나 휠은 그대로 아래 내용에 닿는다 */}
+                    팁 단계 등). 손가락이나 휠은 그대로 아래 내용에 닿는다. 단계가 바뀌면 새 단계와 같은
+                    시간·곡선(SLIDE)으로 떠야 내용보다 늦게 나타나 보이지 않는다 */}
                 <div
                   aria-hidden
                   className={cn(
-                    'pointer-events-none absolute inset-x-0 bottom-0 flex h-20 items-end justify-center bg-gradient-to-t to-transparent pb-1 transition-opacity duration-300 motion-reduce:transition-none',
+                    'pointer-events-none absolute inset-x-0 bottom-0 flex h-20 items-end justify-center bg-gradient-to-t to-transparent pb-1 transition-opacity duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
                     compact ? 'from-paper via-paper/80' : 'from-surface via-surface/80',
                     moreBelow && revealed ? 'opacity-100' : 'opacity-0'
                   )}
