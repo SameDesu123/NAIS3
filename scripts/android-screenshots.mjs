@@ -87,6 +87,16 @@ async function part(page, name, run) {
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 
+/** Waits for the intro logo to settle and the onboarding controls to appear */
+async function waitForIntro(page) {
+  await page.waitForFunction(() => {
+    const start = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === '시작하기'
+    )
+    return start !== undefined && start.closest('[inert]') === null
+  })
+}
+
 async function skipOnboarding(page) {
   await button(page, '온보딩 생략').click()
   await page.getByRole('navigation', { name: '페이지' }).waitFor()
@@ -98,7 +108,7 @@ try {
   const phone = await open(PHONE)
   const { page } = phone
   await part(page, 'onboarding', async () => {
-    await button(page, '시작하기').waitFor()
+    await waitForIntro(page)
     await shot(page, 'phone-onboarding-01')
     await button(page, '시작하기').click()
     for (let step = 2; step <= 10; step++) {
@@ -148,21 +158,30 @@ try {
     await page.setViewportSize({ width: 915, height: 412 })
     await button(panes, '프롬프트').click()
     await shot(page, 'phone-landscape-prompt')
+    await button(pages, '디렉터').click()
+    await shot(page, 'phone-landscape-director')
   })
   await phone.context.close()
 
-  // Phone in the light theme: contrast of the bars and tabs
-  const light = await open({ ...PHONE, colorScheme: 'light' })
+  // Phone in the light theme (picked in onboarding: the default is dark), for the contrast of
+  // the bars and tabs
+  const light = await open(PHONE)
   await part(light.page, 'light', async () => {
+    await waitForIntro(light.page)
+    await button(light.page, '시작하기').click()
+    await button(light.page, '다음').click()
+    await light.page.getByRole('radio', { name: /라이트/ }).click()
     await skipOnboarding(light.page)
     await shot(light.page, 'phone-light-prompt')
+    await button(light.page.getByRole('navigation', { name: '페이지' }), '디렉터').click()
+    await shot(light.page, 'phone-light-director')
   })
   await light.context.close()
 
   // Tablet, landscape: wide enough for the desktop layout
   const tablet = await open({ ...PHONE, viewport: { width: 1280, height: 800 } })
   await part(tablet.page, 'tablet', async () => {
-    await button(tablet.page, '시작하기').waitFor()
+    await waitForIntro(tablet.page)
     await shot(tablet.page, 'tablet-onboarding')
     await skipOnboarding(tablet.page)
     await shot(tablet.page, 'tablet-workspace')
