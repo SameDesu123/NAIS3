@@ -1001,5 +1001,13 @@ export const ZH_CN = {
   'ui.nextImage': '下一张图片',
   'ui.imageViewer': '图片查看器',
   'ui.saveFailed': '保存失败',
-  'ui.exportFailed': '导出失败'
+  'ui.exportFailed': '导出失败',
+  'ui.invalidUrl': '请输入有效的 URL',
+  'ui.pageLoadFailed': '页面加载失败',
+  'ui.stopLoading': '停止加载',
+  'ui.retry': '重试',
+  'ui.copyToken': '复制令牌',
+  'ui.browserWebSearchUnavailable': '应用内网页搜索仅在桌面应用中可用',
+  'ui.resizeSidebar': '调整侧边栏宽度',
+  'ui.deleteFailed': '删除失败：{0}'
 } satisfies MessageCatalog

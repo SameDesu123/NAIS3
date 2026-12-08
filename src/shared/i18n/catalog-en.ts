@@ -1038,5 +1038,13 @@ export const EN = {
   'ui.nextImage': 'Next image',
   'ui.imageViewer': 'Image viewer',
   'ui.saveFailed': 'Failed to save file',
-  'ui.exportFailed': 'Export failed'
+  'ui.exportFailed': 'Export failed',
+  'ui.invalidUrl': 'Please enter a valid URL',
+  'ui.pageLoadFailed': 'Failed to load page',
+  'ui.stopLoading': 'Stop loading',
+  'ui.retry': 'Retry',
+  'ui.copyToken': 'Copy token',
+  'ui.browserWebSearchUnavailable': 'In-app web search is only available in the desktop app',
+  'ui.resizeSidebar': 'Resize sidebar',
+  'ui.deleteFailed': 'Failed to delete: {0}'
 } as const satisfies MessageCatalog

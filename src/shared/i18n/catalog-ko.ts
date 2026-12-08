@@ -1017,7 +1017,15 @@ export const KO = {
   'ui.nextImage': '다음 이미지',
   'ui.imageViewer': '이미지 뷰어',
   'ui.saveFailed': '저장에 실패했습니다',
-  'ui.exportFailed': '내보내기에 실패했습니다'
+  'ui.exportFailed': '내보내기에 실패했습니다',
+  'ui.invalidUrl': '올바른 URL을 입력해 주세요',
+  'ui.pageLoadFailed': '페이지를 불러오지 못했습니다',
+  'ui.stopLoading': '불러오기 중지',
+  'ui.retry': '다시 시도',
+  'ui.copyToken': '토큰 복사',
+  'ui.browserWebSearchUnavailable': '인앱 웹 검색은 데스크톱 앱에서만 사용할 수 있습니다',
+  'ui.resizeSidebar': '사이드바 폭 조절',
+  'ui.deleteFailed': '삭제하지 못했습니다: {0}'
 } as const
 
 export type MessageId = keyof typeof KO
