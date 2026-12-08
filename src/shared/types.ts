@@ -349,6 +349,8 @@ export interface ImageMetadata {
   vibes?: MetadataVibe[]
   /** vibes가 인코딩된 모델의 API id. 모르면 undefined */
   vibeModel?: string
+  /** 생성에 쓰인 캐릭터 레퍼런스 수 (없으면 생략) */
+  characterReferenceCount?: number
 }
 
 /** 이미지 메타데이터에서 읽은 바이브 한 장 */

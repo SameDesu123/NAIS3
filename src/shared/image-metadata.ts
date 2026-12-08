@@ -23,6 +23,8 @@ export interface NaiMetadataParams {
     caption?: { char_captions?: { char_caption?: string; centers?: { x: number; y: number }[] }[] }
   }
   v4_negative_prompt?: { caption?: { char_captions?: { char_caption?: string }[] } }
+  director_reference_descriptions?: unknown[]
+  director_reference_strength_values?: unknown[]
 }
 
 /** NAIS3가 PNG 청크·payload_json에 따로 남기는 로컬 메타데이터 */
@@ -44,6 +46,15 @@ function inferUcPreset(uc: string): number | undefined {
   return best
 }
 
+/** 캐릭터 레퍼런스 수 — 설명·강도 배열 중 긴 쪽 (이미지는 캐시 키로만 갈 수 있어 세지 않는다) */
+function countCharacterReferences(params: NaiMetadataParams): number {
+  const length = (value: unknown): number => (Array.isArray(value) ? value.length : 0)
+  return Math.max(
+    length(params.director_reference_descriptions),
+    length(params.director_reference_strength_values)
+  )
+}
+
 /** 파라미터 객체 + 프롬프트/모델 → 정규화 메타 */
 export function normalizeImageMetadata(
   params: NaiMetadataParams,
@@ -63,6 +74,7 @@ export function normalizeImageMetadata(
     center: c?.centers?.[0]
   }))
   const vibes = parseMetadataVibes(params as Record<string, unknown>)
+  const characterReferenceCount = countCharacterReferences(params)
   return {
     prompt: extra.prompt,
     promptParts: extra.local?.promptParts,
@@ -84,7 +96,8 @@ export function normalizeImageMetadata(
     ucPreset: params.ucPreset ?? inferUcPreset(extra.uc),
     ...(params.straight_alpha != null ? { transparentBackground: params.straight_alpha } : {}),
     characterPrompts: characterPrompts.length > 0 ? characterPrompts : undefined,
-    ...(vibes ? { vibes, vibeModel: vibeModelFor(extra.model) } : {})
+    ...(vibes ? { vibes, vibeModel: vibeModelFor(extra.model) } : {}),
+    ...(characterReferenceCount > 0 ? { characterReferenceCount } : {})
   }
 }
 
