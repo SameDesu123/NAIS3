@@ -982,5 +982,15 @@ export const ZH_CN = {
   'ui.searchIndexingHint': '正在为旧图片建立索引，部分结果可能暂未显示',
   'ui.searchDragSortDisabled': '筛选时无法拖动排序',
   'ui.searchSyntaxHint': '用 -词 排除，"引号" 匹配短语，artist: char: seed: model: kind: 指定字段',
-  'ui.shortcutAlreadyInUse': '该快捷键已分配给“{0}”'
+  'ui.shortcutAlreadyInUse': '该快捷键已分配给“{0}”',
+  'ui.copyFailed': '复制到剪贴板失败',
+  'ui.characterCount': '角色 ({0})',
+  'ui.returnToLivePreview': '返回实时预览',
+  'ui.maxCharactersReached': '此模型最多可同时启用 {0} 个角色',
+  'ui.imageFilesOnly': '仅支持图片文件',
+  'ui.fileReadFailed': '读取文件失败',
+  'ui.strength': '强度',
+  'ui.noise': '噪声',
+  'ui.resolutionUsesSource': '使用源图分辨率（{0}×{1}）',
+  'ui.seedOutOfRange': '种子必须是 0 到 4294967295 之间的整数'
 } satisfies MessageCatalog

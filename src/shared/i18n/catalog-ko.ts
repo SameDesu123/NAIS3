@@ -998,7 +998,17 @@ export const KO = {
   'ui.searchDragSortDisabled': '필터 중에는 끌어서 정렬할 수 없음',
   'ui.searchSyntaxHint':
     '-단어로 빼기, "따옴표"로 구절, artist: char: seed: model: kind: 로 항목 지정',
-  'ui.shortcutAlreadyInUse': '이미 "{0}"에 지정된 단축키입니다'
+  'ui.shortcutAlreadyInUse': '이미 "{0}"에 지정된 단축키입니다',
+  'ui.copyFailed': '클립보드 복사에 실패했습니다',
+  'ui.characterCount': '캐릭터 ({0})',
+  'ui.returnToLivePreview': '실시간 보기로 돌아가기',
+  'ui.maxCharactersReached': '이 모델에서는 캐릭터를 최대 {0}명까지 켤 수 있습니다',
+  'ui.imageFilesOnly': '이미지 파일만 넣을 수 있습니다',
+  'ui.fileReadFailed': '파일을 읽지 못했습니다',
+  'ui.strength': '강도',
+  'ui.noise': '노이즈',
+  'ui.resolutionUsesSource': '소스 이미지 해상도({0}×{1})를 사용합니다',
+  'ui.seedOutOfRange': '시드는 0부터 4294967295 사이 정수여야 합니다'
 } as const
 
 export type MessageId = keyof typeof KO

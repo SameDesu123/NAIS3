@@ -1019,5 +1019,15 @@ export const EN = {
   'ui.searchDragSortDisabled': 'Drag sorting is off while filtering',
   'ui.searchSyntaxHint':
     'Use -word to exclude, "quotes" for phrases, and artist: char: seed: model: kind: for fields',
-  'ui.shortcutAlreadyInUse': 'Shortcut already assigned to "{0}"'
+  'ui.shortcutAlreadyInUse': 'Shortcut already assigned to "{0}"',
+  'ui.copyFailed': 'Failed to copy to clipboard',
+  'ui.characterCount': 'Characters ({0})',
+  'ui.returnToLivePreview': 'Return to live preview',
+  'ui.maxCharactersReached': 'This model supports up to {0} active characters',
+  'ui.imageFilesOnly': 'Only image files are supported',
+  'ui.fileReadFailed': 'Failed to read file',
+  'ui.strength': 'Strength',
+  'ui.noise': 'Noise',
+  'ui.resolutionUsesSource': 'Uses source image resolution ({0}×{1})',
+  'ui.seedOutOfRange': 'Seed must be an integer between 0 and 4294967295'
 } as const satisfies MessageCatalog
