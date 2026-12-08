@@ -17,10 +17,10 @@ import { Button } from './ui/button'
 
 type Translate = ReturnType<typeof useT>
 
-/** 파일 경로 → 표시용 이름 (브라우저 작업 공간의 data 경로 등은 그대로 짧게) */
-function fileName(filePath: string): string {
-  const name = filePath.split(/[\\/]/).pop() ?? filePath
-  return name.length > 80 ? `${name.slice(0, 77)}…` : name
+/** 파일 경로 → 표시용 이름. 브라우저 작업 공간의 data:/blob: 경로는 이름이 없다 */
+function fileName(filePath: string): string | null {
+  if (filePath.startsWith('data:') || filePath.startsWith('blob:')) return null
+  return filePath.split(/[\\/]/).pop() || null
 }
 
 /**
@@ -120,14 +120,16 @@ function ComparePane({
       <figcaption className="flex min-w-0 items-center gap-1.5 text-[12px]">
         <SideBadge label={label} />
         <span className="font-medium text-ink">{title}</span>
-        <span className="truncate font-mono text-[11px] text-muted" title={side.filePath}>
-          {name}
-        </span>
+        {name && (
+          <span className="truncate font-mono text-[11px] text-muted" title={side.filePath}>
+            {name}
+          </span>
+        )}
       </figcaption>
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-line bg-paper">
         <img
           src={imageUrl(side.filePath)}
-          alt={`${title} — ${name}`}
+          alt={name ? `${title} — ${name}` : title}
           className="max-h-full max-w-full object-contain"
           draggable={false}
         />
