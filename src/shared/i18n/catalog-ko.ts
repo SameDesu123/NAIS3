@@ -1008,7 +1008,16 @@ export const KO = {
   'ui.strength': '강도',
   'ui.noise': '노이즈',
   'ui.resolutionUsesSource': '소스 이미지 해상도({0}×{1})를 사용합니다',
-  'ui.seedOutOfRange': '시드는 0부터 4294967295 사이 정수여야 합니다'
+  'ui.seedOutOfRange': '시드는 0부터 4294967295 사이 정수여야 합니다',
+  'ui.noImagesToExport': '내보낼 이미지가 없습니다',
+  'ui.exportedValueImages': '이미지 {0}장을 내보냈습니다',
+  'ui.discardUnsavedChanges': '저장하지 않은 변경 내용을 버리고 닫을까요?',
+  'ui.emptyStackHint': '이 스택이 비어 있습니다. 이미지를 끌어다 놓거나 스택을 해제할 수 있습니다.',
+  'ui.previousImage': '이전 이미지',
+  'ui.nextImage': '다음 이미지',
+  'ui.imageViewer': '이미지 뷰어',
+  'ui.saveFailed': '저장에 실패했습니다',
+  'ui.exportFailed': '내보내기에 실패했습니다'
 } as const
 
 export type MessageId = keyof typeof KO

@@ -992,5 +992,14 @@ export const ZH_CN = {
   'ui.strength': '强度',
   'ui.noise': '噪声',
   'ui.resolutionUsesSource': '使用源图分辨率（{0}×{1}）',
-  'ui.seedOutOfRange': '种子必须是 0 到 4294967295 之间的整数'
+  'ui.seedOutOfRange': '种子必须是 0 到 4294967295 之间的整数',
+  'ui.noImagesToExport': '没有可导出的图片',
+  'ui.exportedValueImages': '已导出 {0} 张图片',
+  'ui.discardUnsavedChanges': '要放弃未保存的更改并关闭吗？',
+  'ui.emptyStackHint': '此堆叠为空。可将图片拖放到此处或取消堆叠。',
+  'ui.previousImage': '上一张图片',
+  'ui.nextImage': '下一张图片',
+  'ui.imageViewer': '图片查看器',
+  'ui.saveFailed': '保存失败',
+  'ui.exportFailed': '导出失败'
 } satisfies MessageCatalog

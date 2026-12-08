@@ -1029,5 +1029,14 @@ export const EN = {
   'ui.strength': 'Strength',
   'ui.noise': 'Noise',
   'ui.resolutionUsesSource': 'Uses source image resolution ({0}×{1})',
-  'ui.seedOutOfRange': 'Seed must be an integer between 0 and 4294967295'
+  'ui.seedOutOfRange': 'Seed must be an integer between 0 and 4294967295',
+  'ui.noImagesToExport': 'No images to export',
+  'ui.exportedValueImages': 'Exported {0} {0|image|images}',
+  'ui.discardUnsavedChanges': 'Discard unsaved changes and close?',
+  'ui.emptyStackHint': 'This stack is empty. Drag images here or unstack it.',
+  'ui.previousImage': 'Previous image',
+  'ui.nextImage': 'Next image',
+  'ui.imageViewer': 'Image viewer',
+  'ui.saveFailed': 'Failed to save file',
+  'ui.exportFailed': 'Export failed'
 } as const satisfies MessageCatalog
