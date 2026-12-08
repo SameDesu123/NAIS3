@@ -49,8 +49,11 @@ export function ImageContextMenu({
   onDelete?: () => void
   /** 라이브러리 자신의 카드에서는 "라이브러리에 추가" 숨김 (중복 추가 방지) */
   hideLibraryAdd?: boolean
-  /** 호스트 전용 추가 항목 (라이브러리의 "스택에 추가" 등) — 삭제 위에 렌더 */
-  extra?: React.ReactNode
+  /**
+   * 호스트 전용 추가 항목 (라이브러리의 "스택에 추가" 등) — 삭제 위에 렌더.
+   * 함수로 주면 메뉴를 띄운 요소를 돌려주는 함수를 받는다 (대화상자를 연 뒤 포커스 복귀용)
+   */
+  extra?: React.ReactNode | ((menuTrigger: () => HTMLElement | null) => React.ReactNode)
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useT()
@@ -136,7 +139,7 @@ export function ImageContextMenu({
         <ContextMenuItem onSelect={() => void addImagesToRefs('charref', [filePath])}>
           <ImageUp size={13} className="text-hue-sky" /> {t('ui.addAsCharacterReference')}
         </ContextMenuItem>
-        {extra}
+        {typeof extra === 'function' ? extra(() => triggerRef.current) : extra}
         {onDelete && (
           <>
             <ContextMenuSeparator />

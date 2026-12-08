@@ -469,11 +469,15 @@ export function LibraryMode(): React.JSX.Element {
                             : setLightboxIdx(i)
                         }
                         onDelete={() => void confirmDelete([img.id])}
-                        menuExtra={
+                        menuExtra={(menuTrigger) => (
                           <>
                             <ContextMenuSeparator />
                             {editMode && comparePair && selection.has(img.id) && (
-                              <ContextMenuItem onSelect={() => openCompare(...comparePair)}>
+                              <ContextMenuItem
+                                onSelect={() =>
+                                  openCompare(...comparePair, { returnFocus: menuTrigger() })
+                                }
+                              >
                                 <Columns2 size={13} className="text-hue-cyan" />{' '}
                                 {t('ui.compareSelected')}
                               </ContextMenuItem>
@@ -516,7 +520,7 @@ export function LibraryMode(): React.JSX.Element {
                               </ContextMenuSub>
                             )}
                           </>
-                        }
+                        )}
                       />
                     )
                   })}
@@ -652,7 +656,7 @@ function ImageCard({
   editMode: boolean
   onClick: (e: React.MouseEvent) => void
   onDelete: () => void
-  menuExtra?: React.ReactNode
+  menuExtra?: React.ComponentProps<typeof ImageContextMenu>['extra']
   /** 필터 중 — 끌어서 정렬·스택 이동을 막는다 */
   sortDisabled?: boolean
   /** 전체 스택 검색 결과에서 이 이미지가 든 스택 이름 */
