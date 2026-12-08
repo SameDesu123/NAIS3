@@ -997,7 +997,34 @@ export const KO = {
   'ui.searchIndexingHint': '예전 이미지를 색인하는 중이라 일부 결과가 아직 빠져 있을 수 있음',
   'ui.searchDragSortDisabled': '필터 중에는 끌어서 정렬할 수 없음',
   'ui.searchSyntaxHint':
-    '-단어로 빼기, "따옴표"로 구절, artist: char: seed: model: kind: 로 항목 지정'
+    '-단어로 빼기, "따옴표"로 구절, artist: char: seed: model: kind: 로 항목 지정',
+  'ui.compareSetAsA': '비교 A로 지정',
+  'ui.compareWithA': 'A와 비교',
+  'ui.compareClearA': '비교 A 지정 해제',
+  'ui.compareASetHint': '비교 A로 지정했습니다. 다른 이미지를 우클릭해 "A와 비교"를 고르세요',
+  'ui.compareSelected': '비교',
+  'ui.compareSelectTwoHint': '비교하려면 이미지를 두 장만 선택하세요',
+  'ui.compareImages': '이미지 비교',
+  'ui.compareDescription':
+    '생성 메타데이터의 차이를 표시합니다. 새로 생성하지 않으므로 Anlas를 쓰지 않습니다',
+  'ui.compareSwap': 'A와 B 바꾸기',
+  'ui.compareClose': '비교 닫기',
+  'ui.compareImageA': '이미지 A',
+  'ui.compareImageB': '이미지 B',
+  'ui.compareSettings': '다른 설정',
+  'ui.compareSettingsSame': '비교한 설정이 모두 같습니다',
+  'ui.compareOnlyInA': 'A에만 있음',
+  'ui.compareOnlyInB': 'B에만 있음',
+  'ui.compareWeightDiffers': '가중치 다름',
+  'ui.compareWeightChangeValueValue': '가중치 {0} → {1}',
+  'ui.compareTagsSame': '태그가 같습니다',
+  'ui.compareDifferencesOnly': '차이만 보기',
+  'ui.compareNoDifferences': '생성 메타데이터가 같습니다',
+  'ui.compareNoMetadataA': '이미지 A에서 NovelAI 메타데이터를 읽지 못해 차이를 표시할 수 없습니다',
+  'ui.compareNoMetadataB': '이미지 B에서 NovelAI 메타데이터를 읽지 못해 차이를 표시할 수 없습니다',
+  'ui.compareNoMetadataBoth': '두 이미지 모두 NovelAI 메타데이터를 읽지 못해 이미지만 표시합니다',
+  'ui.compareCharacterReferences': '캐릭터 레퍼런스 수',
+  'ui.compareVibeCount': '바이브 수'
 } as const
 
 export type MessageId = keyof typeof KO

@@ -1,4 +1,6 @@
+import { useRef } from 'react'
 import {
+  Columns2,
   Copy,
   Download,
   FileText,
@@ -9,7 +11,8 @@ import {
   Library,
   Sparkles,
   Trash2,
-  Wand2
+  Wand2,
+  X
 } from 'lucide-react'
 import { toast } from '../stores/toast-store'
 import { useT } from '../lib/i18n'
@@ -18,6 +21,7 @@ import { setI2iSource, useGenerationStore } from '../stores/generation-store'
 import { addToLibrary } from '../stores/library-store'
 import { addImagesToRefs } from '../stores/refs-store'
 import { useMetadataStore } from '../stores/metadata-store'
+import { useCompareStore } from '../stores/compare-store'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -26,6 +30,8 @@ import {
   ContextMenuTrigger
 } from './ui/context-menu'
 import { RegenerateMenuItem } from './regenerate-menu-item'
+
+const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
 /**
  * 이미지 우클릭 공용 메뉴 — 히스토리·씬 상세 등 이미지가 나오는 모든 곳에서 동일하게 사용.
@@ -50,9 +56,21 @@ export function ImageContextMenu({
   const t = useT()
   const startInpaint = useGenerationStore((s) => s.startInpaintFromPath)
   const showMeta = useMetadataStore((s) => s.show)
+  const compareA = useCompareStore((s) => s.pendingA)
+  const setCompareA = useCompareStore((s) => s.setPendingA)
+  const openCompare = useCompareStore((s) => s.openCompare)
+  // 메뉴를 띄운 요소 — 비교 뷰를 닫으면 포커스를 여기로 돌려준다 (메뉴 항목은 이미 사라진다)
+  const triggerRef = useRef<HTMLElement | null>(null)
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuTrigger
+        asChild
+        onContextMenu={(e) => {
+          triggerRef.current = (e.currentTarget as HTMLElement).closest<HTMLElement>(FOCUSABLE)
+        }}
+      >
+        {children}
+      </ContextMenuTrigger>
       <ContextMenuContent>
         <RegenerateMenuItem filePath={filePath} />
         <ContextMenuItem onSelect={() => void setI2iSource(filePath)}>
@@ -68,6 +86,28 @@ export function ImageContextMenu({
         <ContextMenuItem onSelect={() => void showMeta({ filePath })}>
           <FileText size={13} className="text-hue-sky" /> {t('ui.viewMetadata')}
         </ContextMenuItem>
+        {/* 비교: 먼저 A로 지정하고, 다른 이미지에서 "A와 비교" */}
+        {compareA && compareA !== filePath && (
+          <ContextMenuItem
+            onSelect={() => openCompare(compareA, filePath, { returnFocus: triggerRef.current })}
+          >
+            <Columns2 size={13} className="text-hue-cyan" /> {t('ui.compareWithA')}
+          </ContextMenuItem>
+        )}
+        {compareA === filePath ? (
+          <ContextMenuItem onSelect={() => setCompareA(null)}>
+            <X size={13} className="text-faint" /> {t('ui.compareClearA')}
+          </ContextMenuItem>
+        ) : (
+          <ContextMenuItem
+            onSelect={() => {
+              setCompareA(filePath)
+              toast(t('ui.compareASetHint'), 'info')
+            }}
+          >
+            <Columns2 size={13} className="text-faint" /> {t('ui.compareSetAsA')}
+          </ContextMenuItem>
+        )}
         <ContextMenuItem
           onSelect={async () => {
             const { copied } = await window.nais.invoke('images:copy', { filePath })

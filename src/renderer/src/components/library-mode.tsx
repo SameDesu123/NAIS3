@@ -12,6 +12,7 @@ import { arrayMove, rectSortingStrategy, SortableContext, useSortable } from '@d
 import {
   ArrowLeft,
   CheckSquare,
+  Columns2,
   FileDown,
   ImagePlus,
   Layers,
@@ -33,6 +34,7 @@ import { useT } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { askConfirm, askText } from '../stores/dialog-store'
 import { useGenerationStore } from '../stores/generation-store'
+import { openCompare } from '../stores/compare-store'
 import { useLibraryStore } from '../stores/library-store'
 import { isLeavingDropZone, useDragEndCleanup } from '../lib/drop-zone'
 import { DropOverlay } from './drop-overlay'
@@ -130,6 +132,12 @@ export function LibraryMode(): React.JSX.Element {
   }
   // 편집 모드에서 선택된 이미지를 끌면 선택 전체가 함께 움직인다 (스택 드롭/우클릭 공용)
   const idsWith = (id: number): number[] => (editMode && selection.has(id) ? [...selection] : [id])
+  // 정확히 두 장 선택했을 때만 비교 — 선택한 순서대로 A, B
+  const comparePair = ((): [string, string] | null => {
+    if (selection.size !== 2) return null
+    const paths = [...selection].map((id) => images.find((i) => i.id === id)?.filePath)
+    return paths[0] && paths[1] ? [paths[0], paths[1]] : null
+  })()
 
   const onDragEnd = (e: DragEndEvent): void => {
     setDragImg(null)
@@ -464,6 +472,12 @@ export function LibraryMode(): React.JSX.Element {
                         menuExtra={
                           <>
                             <ContextMenuSeparator />
+                            {editMode && comparePair && selection.has(img.id) && (
+                              <ContextMenuItem onSelect={() => openCompare(...comparePair)}>
+                                <Columns2 size={13} className="text-hue-cyan" />{' '}
+                                {t('ui.compareSelected')}
+                              </ContextMenuItem>
+                            )}
                             {anyInStack && (
                               <ContextMenuItem onSelect={() => void moveToStack(targetIds, null)}>
                                 <Ungroup size={13} className="text-hue-orange" />{' '}
@@ -565,6 +579,16 @@ export function LibraryMode(): React.JSX.Element {
               <Layers size={13} /> {t('ui.createStack')}
             </Button>
           )}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="gap-1"
+            disabled={!comparePair}
+            title={t('ui.compareSelectTwoHint')}
+            onClick={() => comparePair && openCompare(...comparePair)}
+          >
+            <Columns2 size={13} /> {t('ui.compareSelected')}
+          </Button>
           <Button
             size="sm"
             variant="ghost"

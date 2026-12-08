@@ -16,6 +16,7 @@ import { InpaintHost } from './components/inpaint-host'
 import { LibraryMode } from './components/library-mode'
 import { ArtistTagsDialog } from './components/artist-tags-dialog'
 import { MetadataDialog } from './components/metadata-dialog'
+import { CompareDialog } from './components/compare-dialog'
 import { SidePageHost } from './components/side-page-host'
 import { PromptPanel } from './components/prompt-panel'
 import { RecoveryNotice } from './components/recovery-notice'
@@ -184,6 +185,7 @@ export default function App(): React.JSX.Element {
         <FragmentEditorDialog />
         <InpaintHost />
         <MetadataDialog />
+        <CompareDialog />
         <ArtistTagsDialog />
         <Toaster />
         <AnimatePresence>{!ready && <LoadingScreen key="loading" />}</AnimatePresence>

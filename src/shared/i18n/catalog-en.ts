@@ -1018,5 +1018,35 @@ export const EN = {
   'ui.searchIndexingHint': 'Older images are still being indexed, so some results may be missing',
   'ui.searchDragSortDisabled': 'Drag sorting is off while filtering',
   'ui.searchSyntaxHint':
-    'Use -word to exclude, "quotes" for phrases, and artist: char: seed: model: kind: for fields'
+    'Use -word to exclude, "quotes" for phrases, and artist: char: seed: model: kind: for fields',
+  'ui.compareSetAsA': 'Set as compare A',
+  'ui.compareWithA': 'Compare with A',
+  'ui.compareClearA': 'Clear compare A',
+  'ui.compareASetHint': 'Set as compare A. Right-click another image and choose "Compare with A"',
+  'ui.compareSelected': 'Compare',
+  'ui.compareSelectTwoHint': 'Select exactly two images to compare',
+  'ui.compareImages': 'Compare images',
+  'ui.compareDescription':
+    'Differences in generation metadata are highlighted. Nothing is generated and no Anlas is spent',
+  'ui.compareSwap': 'Swap A and B',
+  'ui.compareClose': 'Close comparison',
+  'ui.compareImageA': 'Image A',
+  'ui.compareImageB': 'Image B',
+  'ui.compareSettings': 'Different settings',
+  'ui.compareSettingsSame': 'All compared settings are the same',
+  'ui.compareOnlyInA': 'Only in A',
+  'ui.compareOnlyInB': 'Only in B',
+  'ui.compareWeightDiffers': 'Different weight',
+  'ui.compareWeightChangeValueValue': 'Weight {0} → {1}',
+  'ui.compareTagsSame': 'Same tags',
+  'ui.compareDifferencesOnly': 'Differences only',
+  'ui.compareNoDifferences': 'The generation metadata is the same',
+  'ui.compareNoMetadataA':
+    'Image A has no readable NovelAI metadata, so differences can’t be shown',
+  'ui.compareNoMetadataB':
+    'Image B has no readable NovelAI metadata, so differences can’t be shown',
+  'ui.compareNoMetadataBoth':
+    'Neither image has readable NovelAI metadata, so only the images are shown',
+  'ui.compareCharacterReferences': 'Character references',
+  'ui.compareVibeCount': 'Vibes'
 } as const satisfies MessageCatalog
