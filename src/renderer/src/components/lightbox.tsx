@@ -24,6 +24,9 @@ export function Lightbox({
   const t = useT()
   useEffect(() => {
     function onKey(e: KeyboardEvent): void {
+      // 위에 뜬 대화상자(비교·메타데이터)나 메뉴가 먼저 처리한 키는 뒤의 라이트박스로 넘기지 않는다
+      if (e.defaultPrevented) return
+      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return
       if (e.key === 'Escape') onClose()
       else if (e.key === 'ArrowLeft') onIndex(Math.max(0, index - 1))
       else if (e.key === 'ArrowRight') onIndex(Math.min(filePaths.length - 1, index + 1))
