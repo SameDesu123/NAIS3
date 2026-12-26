@@ -4,6 +4,7 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
+  type DndContextProps,
   type DragEndEvent
 } from '@dnd-kit/core'
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers'
@@ -16,14 +17,16 @@ import {
 import { useRef, type CSSProperties } from 'react'
 import { cn } from '../lib/utils'
 
-/** 드롭다운 목록용 세로 드래그 정렬 컨테이너 — onReorder에 새 id 순서 전달 */
+/** 드롭다운 목록용 세로 드래그 정렬 컨테이너 — onReorder에 새 id 순서와 옮긴 id 전달 */
 export function SortableList<Id extends number | string>({
   ids,
   onReorder,
+  accessibility,
   children
 }: {
   ids: Id[]
-  onReorder: (ids: Id[]) => void
+  onReorder: (ids: Id[], moved: Id) => void
+  accessibility?: DndContextProps['accessibility']
   children: React.ReactNode
 }): React.JSX.Element {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
@@ -33,7 +36,7 @@ export function SortableList<Id extends number | string>({
     const from = ids.findIndex((id) => String(id) === String(active.id))
     const to = ids.findIndex((id) => String(id) === String(over.id))
     if (from < 0 || to < 0) return
-    onReorder(arrayMove(ids, from, to))
+    onReorder(arrayMove(ids, from, to), ids[from])
   }
   return (
     <DndContext
@@ -42,6 +45,7 @@ export function SortableList<Id extends number | string>({
       // 목록 밖으로 못 끌고 나가게 — 세로만, 컨테이너 안에서만
       modifiers={[restrictToVerticalAxis, restrictToParentElement]}
       onDragEnd={onDragEnd}
+      accessibility={accessibility}
     >
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         {children}

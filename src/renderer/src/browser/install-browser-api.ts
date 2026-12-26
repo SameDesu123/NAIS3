@@ -13,7 +13,7 @@ import {
   randomizedGenerationDelayMs
 } from '@shared/generation-delay'
 import { freeBgRemovalFailureMessage } from '@shared/free-bg-removal'
-import { FinishedQueueLog, queueItemSnapshot } from '@shared/queue-status'
+import { FinishedQueueLog, queueItemSnapshot, reorderPending } from '@shared/queue-status'
 import { emptyWorkspaceCounts } from '@shared/workspace-counts'
 import { isLang, translate, type Lang } from '@shared/i18n'
 import {
@@ -599,6 +599,11 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
       }
       if (ids.has(item.id) && item.state === 'generating') queueControllers.get(item.id)?.abort()
     })
+    emit('queue:changed', queueSnapshot())
+    return undefined
+  }
+  if (channel === 'queue:reorder') {
+    queue.items = reorderPending(queue.items, request.ids as string[])
     emit('queue:changed', queueSnapshot())
     return undefined
   }

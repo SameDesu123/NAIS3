@@ -387,6 +387,9 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   handle('queue:cancel', ({ ids }) => {
     ctx.queue.cancel(ids)
   })
+  handle('queue:reorder', ({ ids }) => {
+    ctx.queue.reorder(ids)
+  })
   handle('queue:status', () => ctx.queue.status())
 
   handle('images:list', ({ limit, offset, filter }) => listImages(limit, offset, filter))
