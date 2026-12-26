@@ -1065,7 +1065,9 @@ export const KO = {
   'ui.studioCompareAdded': '추가된 태그',
   'ui.studioCompareRemoved': '빠진 태그',
   'ui.studioViewer': '이미지 뷰어',
-  'ui.studioCancelGeneration': '생성 취소'
+  'ui.studioCancelGeneration': '생성 취소',
+  'ui.studioSave': '저장',
+  'ui.studioUndo': '되돌리기'
 } as const
 
 export type MessageId = keyof typeof KO

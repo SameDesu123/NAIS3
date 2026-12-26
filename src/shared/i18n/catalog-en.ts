@@ -1088,5 +1088,7 @@ export const EN = {
   'ui.studioCompareAdded': 'Added tags',
   'ui.studioCompareRemoved': 'Removed tags',
   'ui.studioViewer': 'Image viewer',
-  'ui.studioCancelGeneration': 'Cancel generation'
+  'ui.studioCancelGeneration': 'Cancel generation',
+  'ui.studioSave': 'Save',
+  'ui.studioUndo': 'Undo'
 } as const satisfies MessageCatalog
