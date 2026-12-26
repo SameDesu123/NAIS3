@@ -5,6 +5,7 @@ import { useArtistTagsStore } from '../stores/artist-tags-store'
 import { toast } from '../stores/toast-store'
 import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
+import { DialogImage } from './dialog-image'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 
@@ -78,15 +79,7 @@ export function ArtistTagsDialog(): React.JSX.Element {
           <div className="flex min-h-0 flex-1 gap-4 overflow-y-auto p-5">
             {/* 좌: 이미지 */}
             <div className="flex w-[42%] shrink-0 flex-col gap-3">
-              <div className="flex items-center justify-center overflow-hidden rounded-lg border border-line bg-surface-2/40">
-                {imageSrc ? (
-                  <img src={imageSrc} className="max-h-[300px] w-full object-contain" alt="" />
-                ) : (
-                  <div className="flex h-40 items-center justify-center text-faint">
-                    <ImageOff size={28} strokeWidth={1.3} />
-                  </div>
-                )}
-              </div>
+              <DialogImage src={imageSrc} className="max-h-[300px]" />
             </div>
 
             {/* 우: 태그 칩 + 선택 결과 */}

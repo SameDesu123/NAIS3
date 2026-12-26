@@ -17,6 +17,7 @@ import { ReserveCount } from './reserve-count'
 import { Button } from './ui/button'
 import { IMAGE_PATH_DRAG_TYPE } from '../lib/drop-zone'
 import { useT } from '../lib/i18n'
+import { useLightbox } from '../lib/lightbox-state'
 import { hasOpenModal } from '../lib/modal-guard'
 
 export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
@@ -61,15 +62,9 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
     setColsState(n)
     localStorage.setItem('scene_detail_columns', String(n))
   }
-  // 인덱스가 아닌 경로로 추적해 실시간 생성 재로드 시 보고 있던 이미지가 밀리지 않게 한다
-  const [lightboxPath, setLightboxPath] = useState<string | null>(null)
-  const lightboxIdx = lightboxPath ? images.findIndex((i) => i.filePath === lightboxPath) : -1
-  // 보던 이미지가 목록에서 빠지면(삭제·새로고침) 닫힌 상태로 정리 — 나중에 다시 로드돼도 저절로 열리지 않게
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (lightboxPath && lightboxIdx < 0 && !imagesLoading) setLightboxPath(null)
-  }, [lightboxPath, lightboxIdx, imagesLoading])
-  useEffect(() => setLightboxPath(null), [scene.id])
+  const lightbox = useLightbox(images, imagesLoading)
+  const { close: closeLightbox } = lightbox
+  useEffect(() => closeLightbox(), [scene.id, closeLightbox])
 
   const confirmDeleteImage = async (id: number): Promise<void> => {
     if (
@@ -149,7 +144,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
-      if (lightboxIdx >= 0) return
+      if (lightbox.index >= 0) return
       if (hasOpenModal() || document.querySelector('[role="menu"][data-state="open"]')) return
       const target = e.target as HTMLElement | null
       if (
@@ -164,7 +159,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [lightboxIdx, select])
+  }, [lightbox.index, select])
 
   // 무한 스크롤 — 바닥 근처 도달 시 다음 페이지 (전부 로드하지 않음)
   useEffect(() => {
@@ -399,7 +394,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
                       e.dataTransfer.setData(IMAGE_PATH_DRAG_TYPE, img.filePath)
                       e.dataTransfer.effectAllowed = 'copy'
                     }}
-                    onClick={() => setLightboxPath(img.filePath)}
+                    onClick={() => lightbox.open(img.filePath)}
                     alt=""
                   />
                   <button
@@ -437,12 +432,12 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
         )}
       </div>
 
-      {lightboxIdx >= 0 && (
+      {lightbox.index >= 0 && (
         <Lightbox
           filePaths={images.map((i) => i.filePath)}
-          index={lightboxIdx}
-          onIndex={(next) => setLightboxPath(images[next]?.filePath ?? null)}
-          onClose={() => setLightboxPath(null)}
+          index={lightbox.index}
+          onIndex={lightbox.showIndex}
+          onClose={closeLightbox}
         />
       )}
     </div>

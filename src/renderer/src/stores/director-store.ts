@@ -47,77 +47,29 @@ export const useDirectorStore = create<DirectorState>((set, get) => ({
   },
   setSource: (base64) => set({ stack: base64 ? [base64] : [], error: null }),
 
-  run: async (method, opts) => {
-    const cur = get().current()
-    if (!cur || get().loading) return
-    set({ loading: true, error: null })
-    const stack = get().stack
-    try {
-      const res = await window.nais.invoke('director:run', {
+  run: (method, opts) =>
+    runTool((imageBase64) =>
+      window.nais.invoke('director:run', {
         method,
-        imageBase64: cur,
+        imageBase64,
         prompt: opts?.prompt,
         defry: opts?.defry
       })
-      if ('error' in res) {
-        set({ loading: false, error: null })
-        toast(res.error, 'error')
-        return
-      }
-      // 요청 도중 다른 이미지를 열거나 비웠으면 이전 결과를 새 스택에 덧붙이지 않는다
-      settleResult(stack, res.base64, { loading: false })
-      void useGenerationStore.getState().refreshHistory()
-    } catch (e) {
-      set({ loading: false, error: null })
-      toast(e instanceof Error ? e.message : String(e), 'error')
-    }
-  },
+    ),
 
-  upscale: async () => {
-    const cur = get().current()
-    if (!cur || get().loading) return
-    set({ loading: true, error: null })
-    const stack = get().stack
-    try {
-      const res = await window.nais.invoke('images:upscale', { imageBase64: cur })
-      if ('error' in res) {
-        set({ loading: false, error: null })
-        toast(res.error, 'error')
-        return
-      }
-      settleResult(stack, res.base64, { loading: false })
-      void useGenerationStore.getState().refreshHistory()
-    } catch (e) {
-      set({ loading: false, error: null })
-      toast(e instanceof Error ? e.message : String(e), 'error')
-    }
-  },
+  upscale: () => runTool((imageBase64) => window.nais.invoke('images:upscale', { imageBase64 })),
 
-  removeBackgroundFree: async () => {
-    const cur = get().current()
-    if (!cur || get().loading) return
-    set({ loading: true, error: null, freeBgProgress: null })
-    const off = window.nais.on('images:removeBackgroundFreeProgress', (freeBgProgress) => {
-      if (get().loading) set({ freeBgProgress })
-    })
-    // 대기가 길어 그사이 다른 이미지를 열 수 있다 — 스택이 바뀌었으면 결과는 히스토리에만 남긴다
-    const stack = get().stack
-    try {
-      const res = await window.nais.invoke('images:removeBackgroundFree', { imageBase64: cur })
-      if ('error' in res) {
-        set({ loading: false, freeBgProgress: null })
-        toast(res.error, 'error')
-        return
+  removeBackgroundFree: () =>
+    runTool(async (imageBase64) => {
+      const off = window.nais.on('images:removeBackgroundFreeProgress', (freeBgProgress) => {
+        if (get().loading) set({ freeBgProgress })
+      })
+      try {
+        return await window.nais.invoke('images:removeBackgroundFree', { imageBase64 })
+      } finally {
+        off()
       }
-      settleResult(stack, res.base64, { loading: false, freeBgProgress: null })
-      void useGenerationStore.getState().refreshHistory()
-    } catch (e) {
-      set({ loading: false, freeBgProgress: null })
-      toast(e instanceof Error ? e.message : String(e), 'error')
-    } finally {
-      off()
-    }
-  },
+    }),
 
   applyLocal: async (base64, kind) => {
     // 로컬 연산이라 loading 없이 즉시 push — undo/결과 뱃지는 스택 기반이라 그대로 동작
@@ -169,16 +121,38 @@ export const useDirectorStore = create<DirectorState>((set, get) => ({
   }
 }))
 
+/** 현재 이미지에 툴을 실행한다. 이미 실행 중이면 무시하고, 실패는 토스트로 알린다 */
+async function runTool(
+  request: (imageBase64: string) => Promise<{ base64: string } | { error: string }>
+): Promise<void> {
+  const { current, loading, stack } = useDirectorStore.getState()
+  const imageBase64 = current()
+  if (!imageBase64 || loading) return
+  useDirectorStore.setState({ loading: true, error: null, freeBgProgress: null })
+  try {
+    const res = await request(imageBase64)
+    if ('error' in res) {
+      toast(res.error, 'error')
+      return
+    }
+    settleResult(stack, res.base64)
+    void useGenerationStore.getState().refreshHistory()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'error')
+  } finally {
+    useDirectorStore.setState({ loading: false, freeBgProgress: null })
+  }
+}
+
 /**
  * 요청을 보낼 때의 스택이 그대로면 결과를 쌓는다. 그사이 다른 이미지를 열거나 비웠으면
  * 결과는 히스토리에만 저장된 채 현재 스택에는 붙이지 않으므로, 결과가 사라진 것처럼 보이지 않게 알린다
  */
-function settleResult(stack: string[], base64: string, done: Partial<DirectorState>): void {
+function settleResult(stack: string[], base64: string): void {
   if (useDirectorStore.getState().stack === stack) {
-    useDirectorStore.setState({ ...done, stack: [...stack, base64] })
+    useDirectorStore.setState({ stack: [...stack, base64] })
     return
   }
-  useDirectorStore.setState(done)
   toast(t('ui.directorResultSavedToHistoryOnly'), 'info')
 }
 

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { applySceneRequest } from '@shared/scene-request'
 import { toast } from './toast-store'
 import type { CardOrientation } from '../lib/card-grid'
+import { applyClickSelection } from '../lib/edit-selection'
 import { t } from '../lib/i18n'
 import { recordNav } from '../lib/nav-history'
 import type { GenerationRequest, Scene, SceneCast, SceneImage, ScenePreset } from '@shared/types'
@@ -14,7 +15,8 @@ const PAGE = 80 // 씬 상세 이미지 페이지 크기 (수만 장 대비: 한
 let reserving = false
 let loadSeq = 0 // load() 비동기 응답 순서 보장용
 let imagesSeq = 0 // loadImages() 비동기 응답 순서 보장용
-let selectionAnchor: number | null = null // 쉬프트 범위 선택 기준점 (마지막 일반 클릭 씬)
+// 쉬프트 범위 선택 기준점 (마지막 일반 클릭)
+const selectionAnchor: { current: number | null } = { current: null }
 
 interface ScenesState {
   presets: ScenePreset[]
@@ -149,6 +151,15 @@ function buildCastRequest(cast: SceneCast | null): GenerationRequest {
   }
 }
 
+function clickSelection(
+  { selection, scenes }: Pick<ScenesState, 'selection' | 'scenes'>,
+  id: number,
+  shiftKey: boolean
+): Set<number> {
+  const ids = scenes.map((item) => item.id)
+  return applyClickSelection(selection, ids, id, { shiftKey }, selectionAnchor)
+}
+
 export const useScenesStore = create<ScenesState>((set, get) => ({
   presets: [],
   activePresetId: 1,
@@ -172,7 +183,7 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     await get().load()
   },
   setActivePreset: async (id) => {
-    selectionAnchor = null
+    selectionAnchor.current = null
     set({ activePresetId: id, selectedId: null, selection: new Set() })
     await get().load()
   },
@@ -218,7 +229,7 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     if (selectedId != null) void get().loadImages(selectedId, true)
   },
   setEditMode: (editMode) => {
-    selectionAnchor = null
+    selectionAnchor.current = null
     set({ editMode, selection: new Set() })
   },
   setColumns: (columns) => {
@@ -229,25 +240,8 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     set({ cardOrientation })
     localStorage.setItem('scene_orientation', cardOrientation)
   },
-  toggleSelected: (id) => {
-    const next = new Set(get().selection)
-    next.has(id) ? next.delete(id) : next.add(id)
-    selectionAnchor = id
-    set({ selection: next })
-  },
-  rangeSelect: (id) => {
-    const { scenes } = get()
-    const from = scenes.findIndex((s) => s.id === selectionAnchor)
-    const to = scenes.findIndex((s) => s.id === id)
-    if (from === -1 || to === -1) {
-      get().toggleSelected(id)
-      return
-    }
-    const next = new Set(get().selection)
-    for (let i = Math.min(from, to); i <= Math.max(from, to); i++) next.add(scenes[i].id)
-    // 앵커는 유지 — 파일탐색기처럼 연속 쉬프트 클릭이 같은 기준점에서 범위를 다시 잡는다
-    set({ selection: next })
-  },
+  toggleSelected: (id) => set({ selection: clickSelection(get(), id, false) }),
+  rangeSelect: (id) => set({ selection: clickSelection(get(), id, true) }),
   selectAll: () => set({ selection: new Set(get().scenes.map((s) => s.id)) }),
   clearSelection: () => set({ selection: new Set() }),
 

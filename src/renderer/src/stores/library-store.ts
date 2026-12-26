@@ -2,12 +2,14 @@ import { create } from 'zustand'
 import { hasActiveSearchFilter } from '@shared/search-query'
 import type { ImageSearchFilter, LibraryImage, LibraryStack } from '@shared/types'
 import type { CardOrientation } from '../lib/card-grid'
+import { applyClickSelection } from '../lib/edit-selection'
 import { t } from '../lib/i18n'
 import { toast } from './toast-store'
 
 const PAGE = 80 // 페이지 크기 (수만 장 대비: 한 번에 전부 로드 금지 — 씬 상세와 동일)
 let loadSeq = 0 // load() 비동기 응답 순서 보장용
-let selectionAnchor: number | null = null // 쉬프트 범위 선택 기준점
+// 쉬프트 범위 선택 기준점 (마지막 일반 클릭)
+const selectionAnchor: { current: number | null } = { current: null }
 
 interface LibraryState {
   stacks: LibraryStack[]
@@ -64,6 +66,15 @@ interface LibraryState {
   importToStack: (stackId: number, filePaths: string[]) => Promise<void>
 }
 
+function clickSelection(
+  { selection, images }: Pick<LibraryState, 'selection' | 'images'>,
+  id: number,
+  shiftKey: boolean
+): Set<number> {
+  const ids = images.map((item) => item.id)
+  return applyClickSelection(selection, ids, id, { shiftKey }, selectionAnchor)
+}
+
 export const useLibraryStore = create<LibraryState>((set, get) => ({
   stacks: [],
   images: [],
@@ -108,7 +119,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   },
 
   setFilter: (filter) => {
-    selectionAnchor = null
+    selectionAnchor.current = null
     set({ filter, selection: new Set() })
     void get().load(true)
   },
@@ -122,7 +133,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   },
 
   openStack: (stack) => {
-    selectionAnchor = null
+    selectionAnchor.current = null
     set({ currentStack: stack, images: [], total: 0, selection: new Set(), editMode: false })
     void get().load(true)
   },
@@ -136,27 +147,11 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     localStorage.setItem('library_orientation', cardOrientation)
   },
   setEditMode: (editMode) => {
-    selectionAnchor = null
+    selectionAnchor.current = null
     set({ editMode, selection: new Set() })
   },
-  toggleSelected: (id) => {
-    const next = new Set(get().selection)
-    next.has(id) ? next.delete(id) : next.add(id)
-    selectionAnchor = id
-    set({ selection: next })
-  },
-  rangeSelect: (id) => {
-    const { images } = get()
-    const from = images.findIndex((i) => i.id === selectionAnchor)
-    const to = images.findIndex((i) => i.id === id)
-    if (from === -1 || to === -1) {
-      get().toggleSelected(id)
-      return
-    }
-    const next = new Set(get().selection)
-    for (let i = Math.min(from, to); i <= Math.max(from, to); i++) next.add(images[i].id)
-    set({ selection: next })
-  },
+  toggleSelected: (id) => set({ selection: clickSelection(get(), id, false) }),
+  rangeSelect: (id) => set({ selection: clickSelection(get(), id, true) }),
   selectAll: () => set({ selection: new Set(get().images.map((i) => i.id)) }),
   clearSelection: () => set({ selection: new Set() }),
 
@@ -170,20 +165,14 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const { count } = await window.nais.invoke('library:import', {
       stackId: get().currentStack?.id ?? null
     })
-    if (count > 0) {
-      toast(t('ui.valueImagesAdded', count), 'success')
-      await get().load(true)
-    }
+    await finishImport(count)
   },
   importPaths: async (filePaths) => {
     const { count } = await window.nais.invoke('library:importPaths', {
       filePaths,
       stackId: get().currentStack?.id ?? null
     })
-    if (count > 0) {
-      toast(t('ui.valueImagesAdded', count), 'success')
-      await get().load(true)
-    }
+    await finishImport(count)
   },
   importBase64: async (images) => {
     if (images.length === 0) return
@@ -191,10 +180,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       images,
       stackId: get().currentStack?.id ?? null
     })
-    if (count > 0) {
-      toast(t('ui.valueImagesAdded', count), 'success')
-      await get().load(true)
-    }
+    await finishImport(count)
   },
 
   remove: async (ids) => {
@@ -280,4 +266,10 @@ export async function addToLibrary(filePaths: string[]): Promise<void> {
     const st = useLibraryStore.getState()
     if (st.loaded && !st.currentStack) void st.load(true)
   }
+}
+
+async function finishImport(count: number): Promise<void> {
+  if (count === 0) return
+  toast(t('ui.valueImagesAdded', count), 'success')
+  await useLibraryStore.getState().load(true)
 }

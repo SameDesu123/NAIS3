@@ -45,6 +45,13 @@ export function imageUrl(filePath: string): string {
   return `nais-image://local/?path=${encodeURIComponent(filePath)}`
 }
 
+/** 파일 경로 또는 외부에서 드롭한 base64를 <img> src로 */
+export function imageSourceUrl(source: { filePath?: string; base64?: string }): string | null {
+  const { filePath, base64 } = source
+  if (base64) return base64.startsWith('data:') ? base64 : `data:image/png;base64,${base64}`
+  return filePath ? imageUrl(filePath) : null
+}
+
 /**
  * 목록 썸네일 <img> 실패 대비 — 목록 수신 후 행이 지워져 썸네일 URL이 404면 원본으로 1회 교체,
  * 원본도 없거나 실패하면 숨긴다. 새 src가 로드되면 다시 보이게 한다.

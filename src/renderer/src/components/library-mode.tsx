@@ -28,6 +28,7 @@ import type { LibraryImage, LibraryStack } from '@shared/types'
 import { CARD_ASPECT, sortableStyle, type CardOrientation } from '../lib/card-grid'
 import { imageUrl, thumbnailFallback } from '../lib/constants'
 import { useT } from '../lib/i18n'
+import { useLightbox } from '../lib/lightbox-state'
 import { cn } from '../lib/utils'
 import { askConfirm, askText } from '../stores/dialog-store'
 import { useGenerationStore } from '../stores/generation-store'
@@ -105,13 +106,7 @@ export function LibraryMode(): React.JSX.Element {
   const searchPanelId = useId()
   const [searchOpen, setSearchOpen] = useState(false)
 
-  const [lightboxPath, setLightboxPath] = useState<string | null>(null)
-  const lightboxIdx = lightboxPath ? images.findIndex((i) => i.filePath === lightboxPath) : -1
-  // 보던 이미지가 목록에서 빠지면(삭제·새로고침) 닫힌 상태로 정리 — 나중에 다시 로드돼도 저절로 열리지 않게
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (lightboxPath && lightboxIdx < 0 && !loading) setLightboxPath(null)
-  }, [lightboxPath, lightboxIdx, loading])
+  const lightbox = useLightbox(images, loading)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
   // 드래그 재정렬 (5px 이동해야 시작 — 클릭과 구분). DragOverlay 클론 방식은 씬 그리드와 동일
@@ -163,7 +158,7 @@ export function LibraryMode(): React.JSX.Element {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
-      if (lightboxIdx >= 0) return
+      if (lightbox.index >= 0) return
       if (searchOpen) {
         setSearchOpen(false)
         return
@@ -174,7 +169,7 @@ export function LibraryMode(): React.JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [lightboxIdx, searchOpen, openStack])
+  }, [lightbox.index, searchOpen, openStack])
 
   // 색인이 다 채워지면 필터 결과를 다시 받는다 (백필 중엔 빠진 이미지가 있었다)
   const wasIndexing = useRef(indexing)
@@ -424,7 +419,7 @@ export function LibraryMode(): React.JSX.Element {
                             ? e.shiftKey
                               ? rangeSelect(img.id)
                               : toggleSelected(img.id)
-                            : setLightboxPath(img.filePath)
+                            : lightbox.open(img.filePath)
                         }
                         onDelete={() => void confirmDelete(targetIds)}
                         menuExtra={
@@ -567,12 +562,12 @@ export function LibraryMode(): React.JSX.Element {
         }
       />
 
-      {lightboxIdx >= 0 && (
+      {lightbox.index >= 0 && (
         <Lightbox
           filePaths={images.map((i) => i.filePath)}
-          index={lightboxIdx}
-          onIndex={(next) => setLightboxPath(images[next]?.filePath ?? null)}
-          onClose={() => setLightboxPath(null)}
+          index={lightbox.index}
+          onIndex={lightbox.showIndex}
+          onClose={lightbox.close}
           allowLibraryAdd={false}
         />
       )}

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { ArtistTag } from '@shared/types'
-import { imageUrl } from '../lib/constants'
+import { imageSourceUrl } from '../lib/constants'
 
 /**
  * 작가 태그 분석 (NAIS2 이식) — 이미지를 Kaloscope 스타일 분류기에 보내
@@ -29,14 +29,7 @@ export const useArtistTagsStore = create<ArtistTagsState>((set) => ({
 
   show: async (src) => {
     const seq = ++artistTagsSeq
-    const imageSrc = src.base64
-      ? src.base64.startsWith('data:')
-        ? src.base64
-        : `data:image/png;base64,${src.base64}`
-      : src.filePath
-        ? imageUrl(src.filePath)
-        : null
-    set({ open: true, loading: true, tags: [], error: null, imageSrc })
+    set({ open: true, loading: true, tags: [], error: null, imageSrc: imageSourceUrl(src) })
     try {
       const res = await window.nais.invoke('images:analyzeArtists', src)
       // 분석은 수 초 걸린다 — 기다리는 동안 닫거나 다른 이미지를 열었으면 결과를 버린다
