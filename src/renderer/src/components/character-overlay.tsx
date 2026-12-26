@@ -17,6 +17,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CharacterCard } from '@shared/types'
+import { activeCharacters } from '@shared/generation-request'
 import {
   canEnableAnotherCharacter,
   isMediumEffortModel,
@@ -164,7 +165,7 @@ export function CharacterOverlay(): React.JSX.Element {
     )
   }, [folders, items, searching, search])
 
-  const enabledCount = items.filter((c) => c.enabled && c.prompt.trim()).length
+  const enabledCount = activeCharacters(items).length
   const anyEnabled = items.some((c) => c.enabled)
   const positionableCharacters = useMemo(
     () => getPositionableCharacters(items, model),
@@ -230,11 +231,7 @@ export function CharacterOverlay(): React.JSX.Element {
   // 기본 프롬프트 + 캐릭터 프롬프트가 모델별 토큰 한도를 합산 공유 (공홈 실측)
   const basePrompt = useGenerationStore((s) => s.request.prompt)
   const positiveTexts = useMemo(
-    () =>
-      [
-        basePrompt,
-        ...items.filter((c) => c.enabled && c.prompt.trim()).map((c) => c.prompt)
-      ].filter((t) => t.trim()),
+    () => [basePrompt, ...activeCharacters(items).map((c) => c.prompt)].filter((t) => t.trim()),
     [basePrompt, items]
   )
   const [charTokens, setCharTokens] = useState<number | null>(null)

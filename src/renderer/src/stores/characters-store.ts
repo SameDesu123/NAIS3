@@ -59,7 +59,7 @@ export const useCharactersStore = create<CharactersState>((set, get) => ({
 
   createCard: async (folderId, maxCharacters = 6) => {
     const { id } = await window.nais.invoke('chars:create', { name: '', folderId })
-    const enabled = get().items.filter((c) => c.enabled && c.prompt.trim()).length < maxCharacters
+    const enabled = activeCharacters(get().items).length < maxCharacters
     const card: CharacterCard = {
       id,
       name: '',
@@ -79,9 +79,7 @@ export const useCharactersStore = create<CharactersState>((set, get) => ({
 
   updateCard: (id, patch, maxCharacters = 6) => {
     if (patch.enabled === true) {
-      const enabledCount = get().items.filter(
-        (c) => c.enabled && c.prompt.trim() && c.id !== id
-      ).length
+      const enabledCount = activeCharacters(get().items).filter((c) => c.id !== id).length
       if (enabledCount >= maxCharacters) return
     }
     set({

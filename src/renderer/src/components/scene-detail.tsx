@@ -1,5 +1,6 @@
 import { ArrowLeft, Loader2, Minus, Play, Plus, Star, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { activeCharacters } from '@shared/generation-request'
 import type { Scene } from '@shared/types'
 import { isMediumEffortModel, promptTokenLimit } from '@shared/nai-models'
 import { imageUrl } from '../lib/constants'
@@ -110,10 +111,9 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
     neg: null
   })
   useEffect(() => {
-    const enabled = charItems.filter((c) => c.enabled && c.prompt.trim())
     const posTexts = [
       appendPrompt(basePrompt, scene.prompt),
-      ...enabled.map((c) => c.prompt)
+      ...activeCharacters(charItems).map((c) => c.prompt)
     ].filter((t) => t.trim())
     const negText = appendPrompt(baseNegative, scene.negativePrompt)
     const negTexts = negText.trim() ? [negText] : []

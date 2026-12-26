@@ -21,6 +21,7 @@ import {
   type AnlasEstimateInput
 } from '@shared/anlas'
 import { formatAnlasPaidReasons, generationCharge } from '@shared/anlas-guard'
+import { activeCharacters } from '@shared/generation-request'
 import type { MessageId } from '@shared/i18n'
 import { snapNaiResolution } from '@shared/nai-resolution'
 import {
@@ -73,8 +74,7 @@ export function PromptPanel(): React.JSX.Element {
   const charOverlayOpen = useCharactersStore((s) => s.overlayOpen)
   const toggleCharOverlay = useCharactersStore((s) => s.toggleOverlay)
   const enabledCharPromptsJoined = useCharactersStore((s) =>
-    s.items
-      .filter((c) => c.enabled && c.prompt.trim())
+    activeCharacters(s.items)
       .map((c) => c.prompt)
       .join('\0')
   )
