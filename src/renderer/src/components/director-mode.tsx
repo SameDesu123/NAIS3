@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { directorAugmentCost, UPSCALE_ANLAS_COST } from '@shared/anlas'
+import { stripDataUrl } from '@shared/data-url'
 import type { MessageId } from '@shared/i18n'
 import {
   EMOTIONS,
@@ -370,7 +371,7 @@ export function DirectorMode(): React.JSX.Element {
     const reader = new FileReader()
     reader.onload = (e) => {
       const result = e.target?.result as string
-      setSource(result.replace(/^data:[^,]+,/, ''))
+      setSource(stripDataUrl(result))
     }
     reader.onerror = () => toast(t('ui.fileReadFailed'), 'error')
     reader.readAsDataURL(file)

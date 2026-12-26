@@ -2,6 +2,7 @@ import type { NaisApi } from '../../../preload/index'
 import { preprocessRequest } from '../../../main/fragments/request'
 import { processWildcards, resetSequentialCounters } from '../../../main/fragments/processor'
 import { removeComments } from '@shared/nai-presets'
+import { stripDataUrl } from '@shared/data-url'
 import { modelCapabilities } from '@shared/nai-models'
 import { metadataFromPayloadJson } from '@shared/image-metadata'
 import { compileSearchFilter } from '@shared/search-query'
@@ -1079,7 +1080,7 @@ async function refsDispatch(channel: string, request: Record<string, unknown>): 
       if (usable.length === 0 || !model) return { ids: [], created: 0, reused: 0 }
       const source = (request.source ?? {}) as { filePath?: string; base64?: string }
       const thumbnail =
-        source.base64?.replace(/^data:[^,]+,/, '') ??
+        (source.base64 && stripDataUrl(source.base64)) ??
         findBrowserImage(state, source.filePath)?.base64 ??
         ''
       const clamp = (value: unknown, fallback: number): number =>
@@ -1136,7 +1137,7 @@ async function refsDispatch(channel: string, request: Record<string, unknown>): 
         count++
       }
       for (const image of images) {
-        const base64 = String(image.base64 ?? '').replace(/^data:[^,]+,/, '')
+        const base64 = stripDataUrl(String(image.base64 ?? ''))
         // Like the app, accept only PNG/JPEG/WebP, judged by content rather than the name
         if (!isRefImageBase64(base64)) continue
         pushRef(String(image.name ?? '').replace(/\.[^.]+$/, ''), base64)

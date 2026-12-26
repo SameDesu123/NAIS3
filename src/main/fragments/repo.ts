@@ -1,13 +1,17 @@
-import { BrowserWindow } from 'electron'
-import { showOpenDialog, showSaveDialog } from '../dialogs'
+import { activeWindow, showOpenDialog, showSaveDialog } from '../dialogs'
 import { readFileSync, writeFileSync } from 'fs'
 import { basename } from 'path'
 import JSZip from 'jszip'
-import type { CharacterOrderEntry, Fragment, ListFolder } from '../../shared/types'
+import type { Fragment, ListFolder } from '../../shared/types'
 import { getDb } from '../db'
+import { createFolderList } from '../db/folder-list'
+import { nextSortOrder, updateRow } from '../db/helpers'
 import { t } from '../i18n'
 import type { FragmentSource } from './processor'
 import { normalizeFragmentPath } from '../../shared/fragment-path'
+import { replaceForbiddenChars } from '../file-names'
+
+const folderList = createFolderList({ items: 'fragments', folders: 'fragment_folders' })
 
 interface Row {
   id: number
@@ -18,54 +22,31 @@ interface Row {
 
 export function listFragments(): { folders: ListFolder[]; items: Fragment[] } {
   const db = getDb()
-  const folders = (
-    db
-      .prepare('SELECT id, name, collapsed, color FROM fragment_folders ORDER BY sort_order')
-      .all() as {
-      id: number
-      name: string
-      collapsed: number
-      color: string | null
-    }[]
-  ).map((f) => ({ id: f.id, name: f.name, collapsed: f.collapsed === 1, color: f.color }))
-
   const items = (
     db
       .prepare('SELECT id, name, content, folder_id FROM fragments ORDER BY sort_order, id')
       .all() as Row[]
   ).map((r) => ({ id: r.id, name: r.name, content: r.content, folderId: r.folder_id }))
 
-  return { folders, items }
+  return { folders: folderList.folders(), items }
 }
 
 export function createFragment(name: string, folderId: number | null, content = ''): number {
   const db = getDb()
-  const max = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM fragments').get() as {
-    m: number
-  }
   return Number(
     db
       .prepare('INSERT INTO fragments (name, content, folder_id, sort_order) VALUES (?, ?, ?, ?)')
-      .run(uniqueName(name), content, folderId, max.m + 1).lastInsertRowid
+      .run(uniqueName(name), content, folderId, nextSortOrder(db, 'fragments')).lastInsertRowid
   )
 }
 
-/** name UNIQUE 제약 — 중복이면 name-2, name-3... */
-function uniqueName(name: string): string {
-  const db = getDb()
-  const exists = (n: string): boolean =>
-    db.prepare('SELECT 1 FROM fragments WHERE name = ?').get(n) !== undefined
-  if (!exists(name)) return name
-  for (let i = 2; ; i++) {
-    if (!exists(`${name}-${i}`)) return `${name}-${i}`
-  }
-}
-
-/** 자기 자신 제외 유니크 — 이름 편집 중 다른 조각과 겹쳐도 UNIQUE 에러로 유실되지 않게 */
-function uniqueNameExcept(name: string, selfId: number): string {
-  const db = getDb()
-  const exists = (n: string): boolean =>
-    db.prepare('SELECT 1 FROM fragments WHERE name = ? AND id != ?').get(n, selfId) !== undefined
+/**
+ * name UNIQUE 제약 — 중복이면 name-2, name-3...
+ * exceptId는 이름을 편집 중인 조각 자신 (다른 조각과 겹칠 때만 번호를 붙인다)
+ */
+function uniqueName(name: string, exceptId = -1): string {
+  const stmt = getDb().prepare('SELECT 1 FROM fragments WHERE name = ? AND id != ?')
+  const exists = (n: string): boolean => stmt.get(n, exceptId) !== undefined
   if (!exists(name)) return name
   for (let i = 2; ; i++) {
     if (!exists(`${name}-${i}`)) return `${name}-${i}`
@@ -73,22 +54,17 @@ function uniqueNameExcept(name: string, selfId: number): string {
 }
 
 export function updateFragment(id: number, patch: { name?: string; content?: string }): void {
-  const sets: string[] = []
-  const values: unknown[] = []
-  if (patch.name !== undefined) {
-    sets.push('name = ?')
-    // 타이핑 중간값이 다른 조각 이름과 겹치면 UNIQUE 에러로 업데이트가 유실되던 버그 방지
-    values.push(uniqueNameExcept(patch.name, id))
-  }
-  if (patch.content !== undefined) {
-    sets.push('content = ?')
-    values.push(patch.content)
-  }
-  if (sets.length === 0) return
-  sets.push(`updated_at = datetime('now')`)
-  getDb()
-    .prepare(`UPDATE fragments SET ${sets.join(', ')} WHERE id = ?`)
-    .run(...values, id)
+  updateRow(
+    getDb(),
+    'fragments',
+    id,
+    {
+      // 타이핑 중간값이 다른 조각 이름과 겹치면 UNIQUE 에러로 업데이트가 유실되던 버그 방지
+      name: patch.name === undefined ? undefined : uniqueName(patch.name, id),
+      content: patch.content
+    },
+    { touch: true }
+  )
 }
 
 export function deleteFragment(id: number): void {
@@ -104,57 +80,14 @@ export function duplicateFragment(id: number): number | null {
   return createFragment(t('ui.copyValue', r.name), r.folder_id, r.content)
 }
 
-export function reorderFragments(order: CharacterOrderEntry[]): void {
-  const db = getDb()
-  const setFolder = db.prepare('UPDATE fragment_folders SET sort_order = ? WHERE id = ?')
-  const setItem = db.prepare('UPDATE fragments SET sort_order = ?, folder_id = ? WHERE id = ?')
-  db.transaction(() => {
-    let currentFolder: number | null = null
-    order.forEach((entry, i) => {
-      if (entry.type === 'folder') {
-        currentFolder = entry.id
-        setFolder.run(i, entry.id)
-      } else {
-        setItem.run(i, currentFolder, entry.id)
-      }
-    })
-  })()
-}
-
-export function createFragmentFolder(name: string): number {
-  const db = getDb()
-  const max = db
-    .prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM fragment_folders')
-    .get() as {
-    m: number
-  }
-  return Number(
-    db.prepare('INSERT INTO fragment_folders (name, sort_order) VALUES (?, ?)').run(name, max.m + 1)
-      .lastInsertRowid
-  )
-}
-
-export function renameFragmentFolder(id: number, name: string): void {
-  getDb().prepare('UPDATE fragment_folders SET name = ? WHERE id = ?').run(name, id)
-}
-
-export function setFragmentFolderCollapsed(id: number, collapsed: boolean): void {
-  getDb()
-    .prepare('UPDATE fragment_folders SET collapsed = ? WHERE id = ?')
-    .run(collapsed ? 1 : 0, id)
-}
-
-export function setFragmentFolderColor(id: number, color: string | null): void {
-  getDb().prepare('UPDATE fragment_folders SET color = ? WHERE id = ?').run(color, id)
-}
-
-export function deleteFragmentFolder(id: number): void {
-  const db = getDb()
-  db.transaction(() => {
-    db.prepare('UPDATE fragments SET folder_id = NULL WHERE folder_id = ?').run(id)
-    db.prepare('DELETE FROM fragment_folders WHERE id = ?').run(id)
-  })()
-}
+export const {
+  create: createFragmentFolder,
+  rename: renameFragmentFolder,
+  setCollapsed: setFragmentFolderCollapsed,
+  setColor: setFragmentFolderColor,
+  remove: deleteFragmentFolder,
+  reorder: reorderFragments
+} = folderList
 
 /** content → 치환용 줄 목록. #로 시작하는 줄만 주석(NAIS2·프롬프트와 동일 규칙), 빈 줄 제외 */
 export function contentToLines(content: string): string[] {
@@ -181,7 +114,7 @@ export function fragmentSource(): FragmentSource {
 
 /** txt/zip 가져오기 (다중 선택). txt=파일명이 조각 이름, zip=안의 txt들을 일괄 가져오기 */
 export async function importTxtFragments(): Promise<number> {
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showOpenDialog(win, {
     title: t('ui.importFragmentTxt'),
     properties: ['openFile', 'multiSelections'],
@@ -211,7 +144,7 @@ export async function exportAllFragmentsZip(): Promise<number> {
     .prepare('SELECT name, content FROM fragments ORDER BY sort_order, id')
     .all() as { name: string; content: string }[]
   if (!rows.length) return 0
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showSaveDialog(win, {
     title: t('ui.exportAllFragments'),
     defaultPath: 'nais3-fragments.zip',
@@ -221,7 +154,7 @@ export async function exportAllFragmentsZip(): Promise<number> {
   const zip = new JSZip()
   const used = new Map<string, number>()
   for (const r of rows) {
-    const safe = r.name.replace(/[/\\:*?"<>|]/g, '_') || 'fragment'
+    const safe = replaceForbiddenChars(r.name) || 'fragment'
     const n = used.get(safe) ?? 0
     used.set(safe, n + 1)
     zip.file(`${n > 0 ? `${safe}-${n}` : safe}.txt`, r.content)
@@ -234,11 +167,11 @@ export async function exportTxtFragment(id: number): Promise<boolean> {
   const row = getDb().prepare('SELECT name, content FROM fragments WHERE id = ?').get(id) as
     { name: string; content: string } | undefined
   if (!row) return false
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showSaveDialog(win, {
     title: t('ui.exportFragment'),
     // Windows 금지 문자 제거 (이름은 사용자 입력)
-    defaultPath: `${row.name.replace(/[/\\:*?"<>|]/g, '_') || 'fragment'}.txt`,
+    defaultPath: `${replaceForbiddenChars(row.name) || 'fragment'}.txt`,
     filters: [{ name: t('ui.text'), extensions: ['txt'] }]
   })
   if (result.canceled || !result.filePath) return false

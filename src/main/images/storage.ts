@@ -12,10 +12,12 @@ import type {
   LocalEditKind
 } from '../../shared/types'
 import { getDb } from '../db'
+import { placeholders } from '../db/helpers'
 import { getSetting } from '../db/settings'
 import { indexImage, isSearchAvailable } from '../search/indexer'
 import { buildSearchWhere, HISTORY_SCOPE } from '../search/query'
 import { compileSearchFilter } from '../../shared/search-query'
+import { replaceForbiddenChars } from '../file-names'
 
 /**
  * 생성 이미지 저장 규칙 (P3의 핵심):
@@ -58,7 +60,7 @@ export function libraryRoot(): string {
 
 /** 씬 이미지 폴더 경로 — 씬루트/<프리셋>/<씬 이름>/ (저장·폴더 열기 공용) */
 export function sceneDir(presetName: string | null, sceneName: string, sceneId?: number): string {
-  const safe = (s: string): string => s.replace(/[/\\:*?"<>|]/g, '_').trim()
+  const safe = (s: string): string => replaceForbiddenChars(s).trim()
   return join(scenesRoot(), safe(presetName ?? '') || '기본', safe(sceneName) || `씬-${sceneId}`)
 }
 
@@ -181,7 +183,7 @@ export async function saveEphemeralImage(input: {
     .all(EPHEMERAL_KEEP) as { id: number; file_path: string }[]
   if (stale.length > 0) {
     for (const s of stale) memoryImages.delete(s.file_path)
-    db.prepare(`DELETE FROM images WHERE id IN (${stale.map(() => '?').join(',')})`).run(
+    db.prepare(`DELETE FROM images WHERE id IN (${placeholders(stale)})`).run(
       ...stale.map((s) => s.id)
     )
   }
@@ -237,7 +239,7 @@ export async function saveGeneratedImage(input: {
   let filePath: string
   if (input.sceneName) {
     // 씬 이미지는 첫 장은 씬 이름 그대로, 중복부터 씬 이름_2, _3 ...
-    const safeName = input.sceneName.replace(/[/\\:*?"<>|]/g, '_').trim() || `씬-${input.sceneId}`
+    const safeName = replaceForbiddenChars(input.sceneName).trim() || `씬-${input.sceneId}`
     let max = 0
     const escaped = safeName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const firstRe = new RegExp(`^${escaped}\\.`)

@@ -1,6 +1,5 @@
-import { dialog } from 'electron'
+import { BrowserWindow, dialog } from 'electron'
 import type {
-  BrowserWindow,
   OpenDialogOptions,
   OpenDialogReturnValue,
   SaveDialogOptions,
@@ -20,6 +19,11 @@ export function dialogDefaultPath(defaultPath?: string): string | undefined {
 
 export function rememberDialogPath(path: string, isDirectory: boolean): void {
   lastDirectory = isDirectory ? path : dirname(path)
+}
+
+/** The window a dialog or window command belongs to. undefined when no window is open */
+export function activeWindow(): BrowserWindow {
+  return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
 }
 
 export async function showOpenDialog(

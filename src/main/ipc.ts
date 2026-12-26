@@ -9,7 +9,7 @@ import {
   shell
 } from 'electron'
 import type { IpcMainInvokeEvent, NativeImage } from 'electron'
-import { showOpenDialog, showSaveDialog } from './dialogs'
+import { activeWindow, showOpenDialog, showSaveDialog } from './dialogs'
 import { applyZoom } from './zoom'
 import type {
   IpcEventMap,
@@ -172,17 +172,12 @@ import { countPromptTokens } from './nai/token-counter'
 import {
   addRefImages,
   addRefImagesFrom,
-  collapseRefFolder,
-  colorRefFolder,
-  createRefFolder,
-  deleteRefFolder,
   deleteRefImage,
   duplicateRefImage,
   importMetadataVibes,
   listCharRefs,
   listVibes,
-  renameRefFolder,
-  reorderRefs,
+  refFolders,
   updateRefImage
 } from './refs/repo'
 import { searchTags } from './tags'
@@ -205,6 +200,7 @@ import {
   tokenStoreLockedResult
 } from './nai/token-store-lock'
 import type { GenerationQueue } from './queue/generation-queue'
+import { cardThumbnail, decodeBase64 } from './images/buffers'
 
 /** IpcInvokeMap 계약을 강제하는 handle 등록 헬퍼 */
 function handle<C extends keyof IpcInvokeMap>(
@@ -276,13 +272,13 @@ async function metadataSourceThumbnail(source: {
   try {
     let buf: Buffer | null = null
     if (source?.base64) {
-      buf = Buffer.from(source.base64.replace(/^data:[^,]+,/, ''), 'base64')
+      buf = decodeBase64(source.base64)
     } else if (source?.filePath) {
       if (isMemoryPath(source.filePath)) buf = getMemoryImage(source.filePath)
       else if (isUnderImagesRoot(source.filePath)) buf = readFileSync(source.filePath)
     }
     if (!buf) return null
-    return await sharp(buf).resize(192, 192, { fit: 'cover' }).webp({ quality: 82 }).toBuffer()
+    return await cardThumbnail(buf)
   } catch {
     return null
   }
@@ -445,7 +441,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   })
 
   handle('backup:export', async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const win = activeWindow()
     const stamp = localDateStamp()
     const result = await showSaveDialog(win, {
       title: t('ui.exportData'),
@@ -462,7 +458,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   })
 
   handle('backup:exportLegacy', async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const win = activeWindow()
     const result = await showSaveDialog(win, {
       title: t('ui.exportLegacyJson'),
       defaultPath: `NAIS3-backup-${localDateStamp()}.json`,
@@ -478,7 +474,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   })
 
   handle('backup:import', async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const win = activeWindow()
     const result = await showOpenDialog(win, {
       title: t('ui.importArchiveOrLegacyBackup'),
       filters: [{ name: t('ui.naisBackup'), extensions: ['nais', 'json'] }],
@@ -753,7 +749,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     if (!memory && !isUnderImagesRoot(filePath)) return { saved: false }
     const memBuf = memory ? getMemoryImage(filePath) : null
     if (memory && !memBuf) return { saved: false } // 원본 만료 (자동저장 꺼짐 생성분)
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const win = activeWindow()
     const result = await showSaveDialog(win, {
       title: t('ui.saveAs'),
       defaultPath: memory ? `NAIS3_${Date.now()}.png` : basename(filePath),
@@ -766,14 +762,14 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   })
 
   handle('images:saveBase64As', async ({ base64, defaultName }) => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const win = activeWindow()
     const result = await showSaveDialog(win, {
       title: t('ui.saveImage'),
       defaultPath: defaultName ?? `NAIS3_${Date.now()}.png`,
       filters: [{ name: 'PNG', extensions: ['png'] }]
     })
     if (result.canceled || !result.filePath) return { saved: false }
-    writeFileSync(result.filePath, Buffer.from(base64.replace(/^data:[^,]+,/, ''), 'base64'))
+    writeFileSync(result.filePath, decodeBase64(base64))
     return { saved: true }
   })
 
@@ -808,7 +804,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     }
   })
   handle('settings:pickSaveDir', async (req) => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const win = activeWindow()
     const result = await showOpenDialog(win, {
       title: req?.target === 'scene' ? t('ui.chooseSceneSaveFolder') : t('ui.chooseSaveFolder'),
       properties: ['openDirectory', 'createDirectory']
@@ -853,7 +849,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   handle('images:readMetadata', async ({ filePath, base64 }) => {
     try {
       if (base64) {
-        const buf = Buffer.from(base64.replace(/^data:[^,]+,/, ''), 'base64')
+        const buf = decodeBase64(base64)
         const meta = await metadataFromPng(buf)
         return meta ? { meta } : { error: t('ui.noNaiMetadataFoundInThisImage') }
       }
@@ -908,7 +904,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     try {
       let buf: Buffer | null = null
       if (base64) {
-        buf = Buffer.from(base64.replace(/^data:[^,]+,/, ''), 'base64')
+        buf = decodeBase64(base64)
       } else if (filePath) {
         if (!isMemoryPath(filePath) && !isUnderImagesRoot(filePath))
           return { error: t('ui.pathNotAllowed') }
@@ -927,7 +923,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   // 무료 배경 제거 — HF Space 호출과 결과 내려받기는 메인에서. Anlas·토큰 불필요
   handle('images:removeBackgroundFree', async ({ imageBase64 }, event) => {
     try {
-      const input = Buffer.from(imageBase64.replace(/^data:[^,]+,/, ''), 'base64')
+      const input = decodeBase64(imageBase64)
       if (input.length === 0) return { error: t('ui.noInputProvided') }
       // 업로드 전 메타데이터 제거·결과 PNG 변환은 개발 게이트웨이와 같은 코덱으로
       const { image: png, spaceId } = await removeBackgroundFree(input, {
@@ -963,7 +959,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
         () => UPSCALE_CHARGE
       )
       if (blocked) return { error: blocked }
-      const input = Buffer.from(imageBase64.replace(/^data:[^,]+,/, ''), 'base64')
+      const input = decodeBase64(imageBase64)
       const png = await upscaleImage(token, input.toString('base64'))
       const saved = await saveGeneratedImage({
         png,
@@ -985,7 +981,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
 
   handle('images:saveLocal', async ({ base64, kind }) => {
     try {
-      const png = Buffer.from(base64.replace(/^data:[^,]+,/, ''), 'base64')
+      const png = decodeBase64(base64)
       const saved = await saveGeneratedImage({
         png,
         sentPayload: JSON.stringify({ local: kind }),
@@ -1003,7 +999,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     const token = getNaiToken()
     if (!account || !token) return { error: t('ui.naiTokenIsNotConfigured') }
     try {
-      const input = Buffer.from(imageBase64.replace(/^data:[^,]+,/, ''), 'base64')
+      const input = decodeBase64(imageBase64)
       const meta = await sharp(input).metadata()
       const blocked = await anlasGuardBlockForDirect({ id: account.id, token }, (balance) =>
         directorCharge(
@@ -1069,20 +1065,20 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   })
   handle('vibes:duplicate', ({ id }) => ({ id: duplicateRefImage('vibe', id) }))
   handle('vibes:reorder', ({ order }) => {
-    reorderRefs('vibe', order)
+    refFolders.vibe.reorder(order)
   })
-  handle('vibes:folderCreate', ({ name }) => ({ id: createRefFolder('vibe', name) }))
+  handle('vibes:folderCreate', ({ name }) => ({ id: refFolders.vibe.create(name) }))
   handle('vibes:folderRename', ({ id, name }) => {
-    renameRefFolder('vibe', id, name)
+    refFolders.vibe.rename(id, name)
   })
   handle('vibes:folderCollapse', ({ id, collapsed }) => {
-    collapseRefFolder('vibe', id, collapsed)
+    refFolders.vibe.setCollapsed(id, collapsed)
   })
   handle('vibes:folderColor', ({ id, color }) => {
-    colorRefFolder('vibe', id, color)
+    refFolders.vibe.setColor(id, color)
   })
   handle('vibes:folderDelete', ({ id }) => {
-    deleteRefFolder('vibe', id)
+    refFolders.vibe.remove(id)
   })
   handle('vibes:importFromMetadata', async ({ vibes, model, source }) =>
     importMetadataVibes(vibes, model, await metadataSourceThumbnail(source))
@@ -1101,24 +1097,24 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   })
   handle('crefs:duplicate', ({ id }) => ({ id: duplicateRefImage('charref', id) }))
   handle('crefs:reorder', ({ order }) => {
-    reorderRefs('charref', order)
+    refFolders.charref.reorder(order)
   })
-  handle('crefs:folderCreate', ({ name }) => ({ id: createRefFolder('charref', name) }))
+  handle('crefs:folderCreate', ({ name }) => ({ id: refFolders.charref.create(name) }))
   handle('crefs:folderRename', ({ id, name }) => {
-    renameRefFolder('charref', id, name)
+    refFolders.charref.rename(id, name)
   })
   handle('crefs:folderCollapse', ({ id, collapsed }) => {
-    collapseRefFolder('charref', id, collapsed)
+    refFolders.charref.setCollapsed(id, collapsed)
   })
   handle('crefs:folderColor', ({ id, color }) => {
-    colorRefFolder('charref', id, color)
+    refFolders.charref.setColor(id, color)
   })
   handle('crefs:folderDelete', ({ id }) => {
-    deleteRefFolder('charref', id)
+    refFolders.charref.remove(id)
   })
 
   handle('window:control', ({ action }) => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const win = activeWindow()
     if (!win) return
     if (action === 'minimize') win.minimize()
     else if (action === 'maximize') win.isMaximized() ? win.unmaximize() : win.maximize()
@@ -1131,12 +1127,12 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   })
 
   handle('window:getZoom', () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const win = activeWindow()
     return { factor: win ? win.webContents.getZoomFactor() : 1 }
   })
 
   handle('window:zoom', ({ command }) => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const win = activeWindow()
     if (!win || !['in', 'out', 'reset'].includes(command)) return { factor: 1 }
     return { factor: applyZoom(win.webContents, command) }
   })

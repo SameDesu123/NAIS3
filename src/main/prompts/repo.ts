@@ -1,4 +1,5 @@
 import { getDb } from '../db'
+import { nextSortOrder, reorderRows, updateRow } from '../db/helpers'
 import { t } from '../i18n'
 import type { PresetParams, PromptParts, PromptPreset } from '../../shared/types'
 
@@ -35,14 +36,17 @@ export function createPromptPreset(
   params?: PresetParams
 ): number {
   const db = getDb()
-  const max = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM prompt_presets').get() as {
-    m: number
-  }
   const info = db
     .prepare(
       'INSERT INTO prompt_presets (name, prompt, negative_prompt, params_json, sort_order) VALUES (?, ?, ?, ?, ?)'
     )
-    .run(name, prompt, negativePrompt, params ? JSON.stringify(params) : null, max.m + 1)
+    .run(
+      name,
+      prompt,
+      negativePrompt,
+      params ? JSON.stringify(params) : null,
+      nextSortOrder(db, 'prompt_presets')
+    )
   return Number(info.lastInsertRowid)
 }
 
@@ -63,9 +67,6 @@ export function duplicatePromptPreset(id: number): number {
       }
     | undefined
   if (!source) return 0
-  const max = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM prompt_presets').get() as {
-    m: number
-  }
   const info = db
     .prepare(
       `INSERT INTO prompt_presets (name, prompt, negative_prompt, params_json, prompt_parts_json, sort_order)
@@ -77,7 +78,7 @@ export function duplicatePromptPreset(id: number): number {
       source.negative_prompt,
       source.params_json,
       source.prompt_parts_json,
-      max.m + 1
+      nextSortOrder(db, 'prompt_presets')
     )
   return Number(info.lastInsertRowid)
 }
@@ -88,23 +89,15 @@ export function updatePromptPreset(
     Pick<PromptPreset, 'name' | 'prompt' | 'negativePrompt' | 'params' | 'promptParts'>
   >
 ): void {
-  const cols: string[] = []
-  const vals: unknown[] = []
-  if (patch.name !== undefined) (cols.push('name = ?'), vals.push(patch.name))
-  if (patch.prompt !== undefined) (cols.push('prompt = ?'), vals.push(patch.prompt))
-  if (patch.negativePrompt !== undefined)
-    (cols.push('negative_prompt = ?'), vals.push(patch.negativePrompt))
-  if (patch.params !== undefined)
-    (cols.push('params_json = ?'), vals.push(patch.params ? JSON.stringify(patch.params) : null))
-  if (patch.promptParts !== undefined) {
-    cols.push('prompt_parts_json = ?')
-    vals.push(patch.promptParts ? JSON.stringify(patch.promptParts) : null)
-  }
-  if (!cols.length) return
-  vals.push(id)
-  getDb()
-    .prepare(`UPDATE prompt_presets SET ${cols.join(', ')} WHERE id = ?`)
-    .run(...vals)
+  const json = (value: object | null | undefined): string | null | undefined =>
+    value === undefined ? undefined : value && JSON.stringify(value)
+  updateRow(getDb(), 'prompt_presets', id, {
+    name: patch.name,
+    prompt: patch.prompt,
+    negative_prompt: patch.negativePrompt,
+    params_json: json(patch.params),
+    prompt_parts_json: json(patch.promptParts)
+  })
 }
 
 export function deletePromptPreset(id: number): void {
@@ -112,9 +105,5 @@ export function deletePromptPreset(id: number): void {
 }
 
 export function reorderPromptPresets(ids: number[]): void {
-  const db = getDb()
-  const stmt = db.prepare('UPDATE prompt_presets SET sort_order = ? WHERE id = ?')
-  db.transaction(() => {
-    ids.forEach((id, i) => stmt.run(i, id))
-  })()
+  reorderRows(getDb(), 'prompt_presets', ids)
 }
