@@ -1067,7 +1067,10 @@ export const KO = {
   'ui.studioViewer': '이미지 뷰어',
   'ui.studioCancelGeneration': '생성 취소',
   'ui.studioSave': '저장',
-  'ui.studioUndo': '되돌리기'
+  'ui.studioUndo': '되돌리기',
+  'ui.studioZoom': '이미지 확대',
+  'ui.studioActualSize': '실제 크기',
+  'ui.studioZoomedArea': '확대한 이미지. 화살표 키로 옮깁니다'
 } as const
 
 export type MessageId = keyof typeof KO

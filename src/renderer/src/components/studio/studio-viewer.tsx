@@ -5,6 +5,7 @@ import { imageUrl } from '../../lib/constants'
 import { useT } from '../../lib/i18n'
 import { useElementSize, type ElementSize } from '../../lib/use-element-size'
 import { useImageMetadata } from '../../lib/use-image-metadata'
+import { useImageZoom, type ImageZoom } from '../../lib/use-image-zoom'
 import { useMetadataDrop } from '../../lib/use-metadata-drop'
 import { cn } from '../../lib/utils'
 import {
@@ -18,18 +19,18 @@ import {
 import { useGenerationStore } from '../../stores/generation-store'
 import { useStudioStore } from '../../stores/studio-store'
 import { DropOverlay } from '../drop-overlay'
-import { ImageContextMenu } from '../image-context-menu'
 import { Eta, Greeting } from '../preview-pane'
 import { Button } from '../ui/button'
 import { CompareStage } from './compare-stage'
-import { handleImageShortcut } from './image-shortcuts'
+import { handleImageShortcut, handlePanKey, handleZoomKey } from './image-shortcuts'
 import { ImageToolbar, type ToolbarDensity } from './image-toolbar'
+import { ZoomableImage, ZoomControls } from './zoomable-image'
 
 /** 동작 막대를 한 줄에 담을 수 있는 가장 넉넉한 모습. 두 줄이 되면 생성이 끝날 때마다 그림이 튄다 */
 function toolbarDensity(size: ElementSize | null, dock: ViewerDock): ToolbarDensity {
   if (size === null) return 'icons'
   if (dock.edge === 'right') {
-    if (size.height < 520) return 'compact'
+    if (size.height < 560) return 'compact'
     return dock.thickness === DOCK_RIGHT_WIDE ? 'full' : 'icons'
   }
   if (size.width >= 900) return 'full'
@@ -71,6 +72,8 @@ export function StudioViewer(): React.JSX.Element {
         : null
   const shownFile = streamShown ? null : viewingFilePath
   const comparing = comparePath !== null && !live
+  // 다른 이미지로 넘어가면 전체부터 보여 준다. 비교 중에는 기준이 그대로인 동안 보던 곳을 지킨다
+  const zoom = useImageZoom(comparing ? `compare:${comparePath}` : `file:${shownFile ?? ''}`)
 
   // 첫 스트리밍 전에는 나올 그림의 크기로 자리를 잡아 둔다. 비교 중에는 보던 그림의 자리를 지켜 막대가 옮겨 다니지 않는다
   const ratio = (src && loadedRatio) || requestRatio
@@ -84,9 +87,8 @@ export function StudioViewer(): React.JSX.Element {
   const docked = live || shownFile !== null
   const density = toolbarDensity(size, dock)
   const standing = dock.edge === 'right'
-  const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>): void => {
-    const { naturalWidth, naturalHeight } = e.currentTarget
-    if (naturalWidth > 0 && naturalHeight > 0) setLoadedRatio(naturalWidth / naturalHeight)
+  const onImageLoad = ({ width, height }: ElementSize): void => {
+    if (width > 0 && height > 0) setLoadedRatio(width / height)
   }
 
   return (
@@ -98,15 +100,20 @@ export function StudioViewer(): React.JSX.Element {
         !standing && 'flex-col',
         dragOver ? 'border-accent' : 'border-line'
       )}
-      onKeyDown={(e) => handleImageShortcut(e, shownFile)}
+      onKeyDown={(e) => {
+        if (!handleImageShortcut(e, shownFile)) handleZoomKey(e, zoom)
+      }}
       {...dropProps}
     >
       {/* 상단 스트립을 창 드래그 영역으로 (이미지 위쪽) */}
       <div className="drag absolute inset-x-0 top-0 z-20 h-6" />
-      {/* 클릭으로 포커스를 받아 한 글자 단축키가 통하게 한다 (탭 순서에는 넣지 않는다) */}
+      {/* 클릭으로 포커스를 받아 한 글자 단축키가 통하게 한다. 확대해서 옮길 것이 있을 때만 탭 순서에 넣는다 */}
       <div
-        tabIndex={-1}
-        className="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden p-2 outline-none"
+        tabIndex={zoom.zoomed ? 0 : -1}
+        role={zoom.zoomed ? 'group' : undefined}
+        aria-label={zoom.zoomed ? t('ui.studioZoomedArea') : undefined}
+        onKeyDown={(e) => handlePanKey(e, zoom)}
+        className="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden p-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-accent"
         style={
           docked && !comparing
             ? { [standing ? 'paddingLeft' : 'paddingTop']: STAGE_PADDING + dock.balance }
@@ -114,24 +121,28 @@ export function StudioViewer(): React.JSX.Element {
         }
       >
         {comparing ? (
-          <CompareStage basePath={comparePath} currentPath={viewingFilePath} />
+          <CompareStage basePath={comparePath} currentPath={viewingFilePath} zoom={zoom} />
         ) : src && shownFile ? (
-          <ImageContextMenu filePath={shownFile}>
-            <img
-              src={src}
-              className="h-full w-full rounded-md object-contain"
-              draggable={false}
-              onLoad={onImageLoad}
-              onError={() => view(null)}
-              alt=""
-            />
-          </ImageContextMenu>
+          <ZoomableImage
+            src={src}
+            alt=""
+            zoom={zoom}
+            menuPath={shownFile}
+            className="h-full w-full"
+            onLoad={onImageLoad}
+            onError={() => view(null)}
+          />
         ) : src ? (
           <img
             src={src}
             className="h-full w-full rounded-md object-contain"
             draggable={false}
-            onLoad={onImageLoad}
+            onLoad={(e) =>
+              onImageLoad({
+                width: e.currentTarget.naturalWidth,
+                height: e.currentTarget.naturalHeight
+              })
+            }
             alt=""
           />
         ) : generating ? (
@@ -175,6 +186,7 @@ export function StudioViewer(): React.JSX.Element {
                 generating={generating}
                 standing={standing}
                 density={density}
+                zoom={zoom}
               />
             )
           )}
@@ -264,12 +276,14 @@ function ImageBar({
   filePath,
   generating,
   standing,
-  density
+  density,
+  zoom
 }: {
   filePath: string
   generating: boolean
   standing: boolean
   density: ToolbarDensity
+  zoom: ImageZoom
 }): React.JSX.Element {
   const t = useT()
   const meta = useImageMetadata(filePath)
@@ -277,7 +291,12 @@ function ImageBar({
 
   return (
     <>
-      {!standing && <ImageInfo meta={meta} showSize={density !== 'compact'} />}
+      {!standing && (
+        <div className="flex min-w-0 items-center gap-2.5">
+          <ImageInfo meta={meta} showSize={density !== 'compact'} />
+          <ZoomControls zoom={zoom} compact={density !== 'full'} />
+        </div>
+      )}
       {generating && (
         <Button
           size="sm"
@@ -291,6 +310,13 @@ function ImageBar({
         </Button>
       )}
       <div className={standing ? 'mt-auto flex flex-col gap-2' : 'ml-auto'}>
+        {standing && (
+          <ZoomControls
+            zoom={zoom}
+            compact={!labeled}
+            className={labeled ? 'justify-between' : 'justify-center'}
+          />
+        )}
         {standing && labeled && <ImageInfo meta={meta} showSize stacked />}
         <ImageToolbar
           filePath={filePath}
