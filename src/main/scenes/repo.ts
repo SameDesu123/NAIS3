@@ -14,6 +14,7 @@ import type {
   SceneReservation
 } from '../../shared/types'
 import { getDb } from '../db'
+import { nextSortOrder, placeholders, reorderRows, updateRow } from '../db/helpers'
 import { dropMemoryImage, isMemoryPath, libraryRoot, storedThumbnailUrl } from '../images/storage'
 import { t } from '../i18n'
 import { sceneEvents } from './events'
@@ -122,12 +123,10 @@ export function setPresetCharacters(id: number, characterIds: number[] | null): 
 
 export function createPreset(name: string): number {
   const db = getDb()
-  const max = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM scene_presets').get() as {
-    m: number
-  }
   return Number(
-    db.prepare('INSERT INTO scene_presets (name, sort_order) VALUES (?, ?)').run(name, max.m + 1)
-      .lastInsertRowid
+    db
+      .prepare('INSERT INTO scene_presets (name, sort_order) VALUES (?, ?)')
+      .run(name, nextSortOrder(db, 'scene_presets')).lastInsertRowid
   )
 }
 
@@ -187,11 +186,7 @@ export function listScenes(presetId: number): Scene[] {
 
 /** 씬 프리셋 순서 변경 */
 export function reorderPresets(ids: number[]): void {
-  const db = getDb()
-  const stmt = db.prepare('UPDATE scene_presets SET sort_order = ? WHERE id = ?')
-  db.transaction(() => {
-    ids.forEach((id, i) => stmt.run(i, id))
-  })()
+  reorderRows(getDb(), 'scene_presets', ids)
 }
 
 /** 씬 저장 폴더 계층용 프리셋 이름 */
@@ -214,9 +209,6 @@ export function getScene(id: number): Scene | null {
 
 export function createScene(presetId: number, name: string): number {
   const db = getDb()
-  const max = db
-    .prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM gen_scenes WHERE preset_id = ?')
-    .get(presetId) as { m: number }
   // 프리셋 기본 해상도 적용 (미설정 시 832×1216)
   const preset = db
     .prepare('SELECT default_width AS w, default_height AS h FROM scene_presets WHERE id = ?')
@@ -226,7 +218,13 @@ export function createScene(presetId: number, name: string): number {
       .prepare(
         'INSERT INTO gen_scenes (preset_id, name, width, height, sort_order) VALUES (?, ?, ?, ?, ?)'
       )
-      .run(presetId, name, preset?.w ?? 832, preset?.h ?? 1216, max.m + 1).lastInsertRowid
+      .run(
+        presetId,
+        name,
+        preset?.w ?? 832,
+        preset?.h ?? 1216,
+        nextSortOrder(db, 'gen_scenes', presetId)
+      ).lastInsertRowid
   )
 }
 
@@ -234,9 +232,6 @@ export function duplicateScene(id: number): number {
   const db = getDb()
   const s = db.prepare('SELECT * FROM gen_scenes WHERE id = ?').get(id) as Row | undefined
   if (!s) return 0
-  const max = db
-    .prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM gen_scenes WHERE preset_id = ?')
-    .get(s.preset_id) as { m: number }
   return Number(
     db
       .prepare(
@@ -250,33 +245,26 @@ export function duplicateScene(id: number): number {
         s.negative_prompt,
         s.width,
         s.height,
-        max.m + 1
+        nextSortOrder(db, 'gen_scenes', s.preset_id)
       ).lastInsertRowid
   )
 }
 
-const FIELDS: Record<string, string> = {
-  name: 'name',
-  prompt: 'prompt',
-  negativePrompt: 'negative_prompt',
-  width: 'width',
-  height: 'height',
-  reserveCount: 'reserve_count'
-}
-
 export function updateScene(id: number, patch: Record<string, unknown>): void {
-  const sets: string[] = []
-  const values: unknown[] = []
-  for (const [key, col] of Object.entries(FIELDS)) {
-    if (patch[key] === undefined) continue
-    sets.push(`${col} = ?`)
-    values.push(patch[key])
-  }
-  if (sets.length === 0) return
-  sets.push(`updated_at = datetime('now')`)
-  getDb()
-    .prepare(`UPDATE gen_scenes SET ${sets.join(', ')} WHERE id = ?`)
-    .run(...values, id)
+  updateRow(
+    getDb(),
+    'gen_scenes',
+    id,
+    {
+      name: patch.name,
+      prompt: patch.prompt,
+      negative_prompt: patch.negativePrompt,
+      width: patch.width,
+      height: patch.height,
+      reserve_count: patch.reserveCount
+    },
+    { touch: true }
+  )
 }
 
 export function deleteScene(id: number): void {
@@ -285,9 +273,7 @@ export function deleteScene(id: number): void {
 }
 
 export function reorderScenes(ids: number[]): void {
-  const db = getDb()
-  const stmt = db.prepare('UPDATE gen_scenes SET sort_order = ? WHERE id = ?')
-  db.transaction(() => ids.forEach((id, i) => stmt.run(i, id)))()
+  reorderRows(getDb(), 'gen_scenes', ids)
 }
 
 /** 프리셋 내 전체 씬 예약 수를 count로 설정 (전체 취소 0 등) */
@@ -391,59 +377,12 @@ export function reservedTotal(): number {
   return row.t
 }
 
-/** 프리셋 내 전체 씬 예약 수를 delta만큼 증감 (최소 0) */
-export function adjustReserveAll(presetId: number, castId: string, delta: number): void {
-  const db = getDb()
-  const rows = db
-    .prepare('SELECT id, reserve_json FROM gen_scenes WHERE preset_id = ?')
-    .all(presetId) as { id: number; reserve_json: string | null }[]
-  const tx = db.transaction(() => {
-    for (const row of rows) {
-      const reserves = parseReserves(row.reserve_json)
-      reserves[castId] = Math.max(0, (reserves[castId] ?? 0) + delta)
-      setSceneReserves(row.id, reserves)
-    }
-  })
-  tx()
-}
-
-// ── 편집 모드 일괄 작업 ──────────────────────────────────
-function placeholders(n: number): string {
-  return Array(n).fill('?').join(',')
-}
-
-export function bulkMove(ids: number[], presetId: number): void {
-  if (ids.length === 0) return
-  getDb()
-    .prepare(`UPDATE gen_scenes SET preset_id = ? WHERE id IN (${placeholders(ids.length)})`)
-    .run(presetId, ...ids)
-}
-
-export function bulkDelete(ids: number[]): void {
-  if (ids.length === 0) return
-  getDb()
-    .prepare(`DELETE FROM gen_scenes WHERE id IN (${placeholders(ids.length)})`)
-    .run(...ids)
-  sceneEvents.emit('deleted', ids)
-}
-
-export function bulkSetResolution(ids: number[], width: number, height: number): void {
-  if (ids.length === 0) return
-  getDb()
-    .prepare(
-      `UPDATE gen_scenes SET width = ?, height = ? WHERE id IN (${placeholders(ids.length)})`
-    )
-    .run(width, height, ...ids)
-}
-
-/** 선택 씬들의 해당 출연 예약을 delta만큼 증감 (최소 0) */
-export function bulkAdjustReserve(ids: number[], castId: string, delta: number): void {
-  if (ids.length === 0) return
-  const db = getDb()
-  const rows = db
-    .prepare(`SELECT id, reserve_json FROM gen_scenes WHERE id IN (${placeholders(ids.length)})`)
-    .all(...ids) as { id: number; reserve_json: string | null }[]
-  db.transaction(() => {
+function adjustReserves(
+  rows: { id: number; reserve_json: string | null }[],
+  castId: string,
+  delta: number
+): void {
+  getDb().transaction(() => {
     for (const row of rows) {
       const reserves = parseReserves(row.reserve_json)
       reserves[castId] = Math.max(0, (reserves[castId] ?? 0) + delta)
@@ -452,10 +391,50 @@ export function bulkAdjustReserve(ids: number[], castId: string, delta: number):
   })()
 }
 
+/** 프리셋 내 전체 씬 예약 수를 delta만큼 증감 (최소 0) */
+export function adjustReserveAll(presetId: number, castId: string, delta: number): void {
+  const rows = getDb()
+    .prepare('SELECT id, reserve_json FROM gen_scenes WHERE preset_id = ?')
+    .all(presetId) as { id: number; reserve_json: string | null }[]
+  adjustReserves(rows, castId, delta)
+}
+
+// ── 편집 모드 일괄 작업 ──────────────────────────────────
+export function bulkMove(ids: number[], presetId: number): void {
+  if (ids.length === 0) return
+  getDb()
+    .prepare(`UPDATE gen_scenes SET preset_id = ? WHERE id IN (${placeholders(ids)})`)
+    .run(presetId, ...ids)
+}
+
+export function bulkDelete(ids: number[]): void {
+  if (ids.length === 0) return
+  getDb()
+    .prepare(`DELETE FROM gen_scenes WHERE id IN (${placeholders(ids)})`)
+    .run(...ids)
+  sceneEvents.emit('deleted', ids)
+}
+
+export function bulkSetResolution(ids: number[], width: number, height: number): void {
+  if (ids.length === 0) return
+  getDb()
+    .prepare(`UPDATE gen_scenes SET width = ?, height = ? WHERE id IN (${placeholders(ids)})`)
+    .run(width, height, ...ids)
+}
+
+/** 선택 씬들의 해당 출연 예약을 delta만큼 증감 (최소 0) */
+export function bulkAdjustReserve(ids: number[], castId: string, delta: number): void {
+  if (ids.length === 0) return
+  const rows = getDb()
+    .prepare(`SELECT id, reserve_json FROM gen_scenes WHERE id IN (${placeholders(ids)})`)
+    .all(...ids) as { id: number; reserve_json: string | null }[]
+  adjustReserves(rows, castId, delta)
+}
+
 export function bulkClearFavorites(ids: number[]): void {
   if (ids.length === 0) return
   getDb()
-    .prepare(`UPDATE images SET favorite = 0 WHERE scene_id IN (${placeholders(ids.length)})`)
+    .prepare(`UPDATE images SET favorite = 0 WHERE scene_id IN (${placeholders(ids)})`)
     .run(...ids)
 }
 
@@ -464,9 +443,9 @@ export function bulkClearImages(ids: number[]): number {
   if (ids.length === 0) return 0
   const db = getDb()
   const rows = db
-    .prepare(`SELECT file_path FROM images WHERE scene_id IN (${placeholders(ids.length)})`)
+    .prepare(`SELECT file_path FROM images WHERE scene_id IN (${placeholders(ids)})`)
     .all(...ids) as { file_path: string }[]
-  db.prepare(`DELETE FROM images WHERE scene_id IN (${placeholders(ids.length)})`).run(...ids)
+  db.prepare(`DELETE FROM images WHERE scene_id IN (${placeholders(ids)})`).run(...ids)
   for (const r of rows) {
     try {
       unlinkSync(r.file_path)
@@ -621,10 +600,7 @@ export async function importScenesJson(
   const scenes = parseSceneImport(readFileSync(result.filePaths[0], 'utf-8'))
   if (!scenes) return { count: 0, unrecognized: true }
   const db = getDb()
-  const max = db
-    .prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM gen_scenes WHERE preset_id = ?')
-    .get(presetId) as { m: number }
-  let order = max.m
+  let order = nextSortOrder(db, 'gen_scenes', presetId)
   const stmt = db.prepare(
     'INSERT INTO gen_scenes (preset_id, name, prompt, negative_prompt, width, height, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)'
   )
@@ -637,7 +613,7 @@ export async function importScenesJson(
         s.negativePrompt ?? '',
         s.width ?? 832,
         s.height ?? 1216,
-        ++order
+        order++
       )
     }
   })()

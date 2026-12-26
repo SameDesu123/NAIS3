@@ -12,15 +12,11 @@ import {
 import { basename, extname, isAbsolute, join } from 'path'
 import { randomUUID } from 'crypto'
 import sharp from '../sharp'
-import type {
-  CharacterOrderEntry,
-  CharRefItem,
-  ListFolder,
-  MetadataVibe,
-  VibeItem
-} from '../../shared/types'
+import type { CharRefItem, ListFolder, MetadataVibe, VibeItem } from '../../shared/types'
 import { putVibeEncoding, vibeEncodingEntries, vibeEncodingModels } from './vibe-encoding-cache'
 import { getDb } from '../db'
+import { createFolderList, type FolderList } from '../db/folder-list'
+import { nextSortOrder, placeholders, updateRow } from '../db/helpers'
 import { getMemoryImage, isMemoryPath, isUnderImagesRoot } from '../images/storage'
 import { t } from '../i18n'
 
@@ -34,6 +30,11 @@ type Kind = 'vibe' | 'charref'
 const TABLES: Record<Kind, { items: string; folders: string }> = {
   vibe: { items: 'vibe_images', folders: 'vibe_folders' },
   charref: { items: 'charref_images', folders: 'charref_folders' }
+}
+
+export const refFolders: Record<Kind, FolderList> = {
+  vibe: createFolderList(TABLES.vibe),
+  charref: createFolderList(TABLES.charref)
 }
 
 function refsDir(): string {
@@ -64,14 +65,6 @@ export function readEncodedVibeFile(filePath: string): string | null {
   }
 }
 
-function listFolders(kind: Kind): ListFolder[] {
-  return (
-    getDb()
-      .prepare(`SELECT id, name, collapsed, color FROM ${TABLES[kind].folders} ORDER BY sort_order`)
-      .all() as { id: number; name: string; collapsed: number; color: string | null }[]
-  ).map((f) => ({ id: f.id, name: f.name, collapsed: f.collapsed === 1, color: f.color }))
-}
-
 export function listVibes(): { folders: ListFolder[]; items: VibeItem[] } {
   const rows = getDb()
     .prepare(
@@ -92,7 +85,7 @@ export function listVibes(): { folders: ListFolder[]; items: VibeItem[] } {
     folder_id: number | null
   }[]
   return {
-    folders: listFolders('vibe'),
+    folders: refFolders.vibe.folders(),
     items: rows.map((r) => ({
       id: r.id,
       name: r.name,
@@ -125,7 +118,7 @@ export function listCharRefs(): { folders: ListFolder[]; items: CharRefItem[] } 
     folder_id: number | null
   }[]
   return {
-    folders: listFolders('charref'),
+    folders: refFolders.charref.folders(),
     items: rows.map((r) => ({
       id: r.id,
       name: r.name,
@@ -163,10 +156,7 @@ export async function insertRefImages(
 ): Promise<number> {
   const db = getDb()
   const table = TABLES[kind].items
-  const max = db.prepare(`SELECT COALESCE(MAX(sort_order), 0) AS m FROM ${table}`).get() as {
-    m: number
-  }
-  let order = max.m
+  let order = nextSortOrder(db, table)
   let count = 0
 
   for (const { name, load } of sources) {
@@ -193,7 +183,7 @@ export async function insertRefImages(
       db.prepare(
         `INSERT INTO ${table} (name, file_path, thumbnail, folder_id, sort_order, enabled)
          VALUES (?, ?, ?, ?, ?, 1)`
-      ).run(name, dest, thumbnail, existingFolderId(kind, folderId), order + 1)
+      ).run(name, dest, thumbnail, existingFolderId(kind, folderId), order)
     } catch {
       rmSync(dest, { force: true })
       continue
@@ -339,11 +329,7 @@ export function importMetadataVibes(
             folder_id, sort_order)
          VALUES (?, ?, ?, 1, ?, ?, ?, ?, NULL, ?)`
       )
-      let order = (
-        db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM vibe_images').get() as {
-          m: number
-        }
-      ).m
+      let order = nextSortOrder(db, 'vibe_images')
       usable.forEach((vibe, index) => {
         const match = known.get(vibe.encoded)?.find((c) => !ids.includes(c.id))
         if (match) {
@@ -364,7 +350,7 @@ export function importMetadataVibes(
           vibe.ie,
           packed,
           vibe.ie,
-          ++order
+          order++
         )
         ids.push(Number(info.lastInsertRowid))
         created++
@@ -377,43 +363,33 @@ export function importMetadataVibes(
   return { ids, created, reused }
 }
 
-const VIBE_FIELDS: Record<string, string> = {
-  name: 'name',
-  enabled: 'enabled',
-  strength: 'strength',
-  infoExtracted: 'info_extracted'
-}
-const CREF_FIELDS: Record<string, string> = {
-  name: 'name',
-  enabled: 'enabled',
-  refType: 'ref_type',
-  strength: 'strength',
-  fidelity: 'fidelity'
-}
-
 export function updateRefImage(kind: Kind, id: number, patch: Record<string, unknown>): void {
-  const fields = kind === 'vibe' ? VIBE_FIELDS : CREF_FIELDS
-  const sets: string[] = []
-  const values: unknown[] = []
+  const { name, enabled, strength, infoExtracted, refType, fidelity } = patch
+  if (kind === 'charref') {
+    updateRow(getDb(), 'charref_images', id, {
+      name,
+      enabled,
+      ref_type: refType,
+      strength,
+      fidelity
+    })
+    return
+  }
   // 인코딩만 있는 바이브는 저장된 IE로 고정 — 원본이 없어 다른 값으로 다시 인코딩할 수 없다
   const lockedInfo =
-    kind === 'vibe' &&
-    patch.infoExtracted !== undefined &&
+    infoExtracted !== undefined &&
     isEncodedOnlyVibe(
       (
         getDb().prepare('SELECT file_path FROM vibe_images WHERE id = ?').get(id) as
           { file_path: string } | undefined
       )?.file_path ?? ''
     )
-  for (const [key, column] of Object.entries(fields)) {
-    if (patch[key] === undefined || (lockedInfo && key === 'infoExtracted')) continue
-    sets.push(`${column} = ?`)
-    values.push(typeof patch[key] === 'boolean' ? (patch[key] ? 1 : 0) : patch[key])
-  }
-  if (sets.length === 0) return
-  getDb()
-    .prepare(`UPDATE ${TABLES[kind].items} SET ${sets.join(', ')} WHERE id = ?`)
-    .run(...values, id)
+  updateRow(getDb(), 'vibe_images', id, {
+    name,
+    enabled,
+    strength,
+    info_extracted: lockedInfo ? undefined : infoExtracted
+  })
 }
 
 /** 복제 — 모든 컬럼 복사 (바이브 인코딩 캐시 포함 — 2 Anlas 재소모 방지). 삭제가 파일까지 지우므로 파일도 복사 */
@@ -429,13 +405,10 @@ export function duplicateRefImage(kind: Kind, id: number): number {
     copyFileSync(src, dest)
     row.file_path = dest
   }
-  const max = db.prepare(`SELECT COALESCE(MAX(sort_order), 0) AS m FROM ${table}`).get() as {
-    m: number
-  }
-  row.sort_order = max.m + 1
+  row.sort_order = nextSortOrder(db, table)
   const cols = Object.keys(row).filter((k) => k !== 'id' && k !== 'created_at')
   const info = db
-    .prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`)
+    .prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${placeholders(cols)})`)
     .run(...cols.map((k) => row[k]))
   return Number(info.lastInsertRowid)
 }
@@ -454,181 +427,67 @@ export function deleteRefImage(kind: Kind, id: number): void {
   }
 }
 
-export function reorderRefs(kind: Kind, order: CharacterOrderEntry[]): void {
-  const db = getDb()
-  const setFolder = db.prepare(`UPDATE ${TABLES[kind].folders} SET sort_order = ? WHERE id = ?`)
-  const setItem = db.prepare(
-    `UPDATE ${TABLES[kind].items} SET sort_order = ?, folder_id = ? WHERE id = ?`
-  )
-  db.transaction(() => {
-    let currentFolder: number | null = null
-    order.forEach((entry, i) => {
-      if (entry.type === 'folder') {
-        currentFolder = entry.id
-        setFolder.run(i, entry.id)
-      } else {
-        setItem.run(i, currentFolder, entry.id)
-      }
-    })
-  })()
+/** 입력 순서대로 다시 배열 (없는 id는 건너뛰고, 두 번 나온 id는 두 번) */
+function inIdOrder<T extends { id: number }>(rows: T[], ids: number[]): T[] {
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  return ids.flatMap((id) => byId.get(id) ?? [])
 }
 
-export function createRefFolder(kind: Kind, name: string): number {
-  const db = getDb()
-  const table = TABLES[kind].folders
-  const max = db.prepare(`SELECT COALESCE(MAX(sort_order), 0) AS m FROM ${table}`).get() as {
-    m: number
-  }
-  return Number(
-    db.prepare(`INSERT INTO ${table} (name, sort_order) VALUES (?, ?)`).run(name, max.m + 1)
-      .lastInsertRowid
-  )
-}
-
-export function renameRefFolder(kind: Kind, id: number, name: string): void {
-  getDb().prepare(`UPDATE ${TABLES[kind].folders} SET name = ? WHERE id = ?`).run(name, id)
-}
-
-export function collapseRefFolder(kind: Kind, id: number, collapsed: boolean): void {
-  getDb()
-    .prepare(`UPDATE ${TABLES[kind].folders} SET collapsed = ? WHERE id = ?`)
-    .run(collapsed ? 1 : 0, id)
-}
-
-export function colorRefFolder(kind: Kind, id: number, color: string | null): void {
-  getDb().prepare(`UPDATE ${TABLES[kind].folders} SET color = ? WHERE id = ?`).run(color, id)
-}
-
-export function deleteRefFolder(kind: Kind, id: number): void {
-  const db = getDb()
-  db.transaction(() => {
-    db.prepare(`UPDATE ${TABLES[kind].items} SET folder_id = NULL WHERE folder_id = ?`).run(id)
-    db.prepare(`DELETE FROM ${TABLES[kind].folders} WHERE id = ?`).run(id)
-  })()
-}
-
-/** 생성 시 사용할 enabled 항목들의 원본 데이터 */
-export function enabledVibeRows(): {
+export interface VibeSourceRow {
   id: number
   filePath: string
   strength: number
   infoExtracted: number
   encoded: string | null
   encodedIe: number | null
-}[] {
-  return (
-    getDb()
-      .prepare(
-        `SELECT id, file_path, strength, info_extracted, encoded, encoded_ie
-         FROM vibe_images WHERE enabled = 1 ORDER BY sort_order, id`
-      )
-      .all() as {
-      id: number
-      file_path: string
-      strength: number
-      info_extracted: number
-      encoded: string | null
-      encoded_ie: number | null
-    }[]
-  ).map((r) => ({
-    id: r.id,
-    filePath: r.file_path,
-    strength: r.strength,
-    infoExtracted: r.info_extracted,
-    encoded: r.encoded,
-    encodedIe: r.encoded_ie
-  }))
+}
+
+const VIBE_SOURCE_SELECT = `SELECT id, file_path AS filePath, strength, info_extracted AS infoExtracted,
+         encoded, encoded_ie AS encodedIe
+       FROM vibe_images`
+
+/** 생성 시 사용할 enabled 항목들의 원본 데이터 */
+export function enabledVibeRows(): VibeSourceRow[] {
+  return getDb()
+    .prepare(`${VIBE_SOURCE_SELECT} WHERE enabled = 1 ORDER BY sort_order, id`)
+    .all() as VibeSourceRow[]
 }
 
 /** id 목록으로 조회 (출연 예약 — enabled 무시). 입력 순서 유지 */
-export function vibeRowsByIds(ids: number[]): ReturnType<typeof enabledVibeRows> {
+export function vibeRowsByIds(ids: number[]): VibeSourceRow[] {
   if (ids.length === 0) return []
-  const rows = (
-    getDb()
-      .prepare(
-        `SELECT id, file_path, strength, info_extracted, encoded, encoded_ie
-         FROM vibe_images WHERE id IN (${ids.map(() => '?').join(',')})`
-      )
-      .all(...ids) as {
-      id: number
-      file_path: string
-      strength: number
-      info_extracted: number
-      encoded: string | null
-      encoded_ie: number | null
-    }[]
-  ).map((r) => ({
-    id: r.id,
-    filePath: r.file_path,
-    strength: r.strength,
-    infoExtracted: r.info_extracted,
-    encoded: r.encoded,
-    encodedIe: r.encoded_ie
-  }))
-  const byId = new Map(rows.map((r) => [r.id, r]))
-  return ids.flatMap((id) => byId.get(id) ?? [])
+  const rows = getDb()
+    .prepare(`${VIBE_SOURCE_SELECT} WHERE id IN (${placeholders(ids)})`)
+    .all(...ids) as VibeSourceRow[]
+  return inIdOrder(rows, ids)
 }
 
 export function saveVibeEncoding(id: number, encoded: string, ie: number): void {
-  getDb()
-    .prepare('UPDATE vibe_images SET encoded = ?, encoded_ie = ? WHERE id = ?')
-    .run(encoded, ie, id)
+  updateRow(getDb(), 'vibe_images', id, { encoded, encoded_ie: ie })
 }
 
-export function enabledCharRefRows(): {
+export interface CharRefSourceRow {
+  id: number
   filePath: string
   refType: string
   strength: number
   fidelity: number
-}[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT file_path, ref_type, strength, fidelity
-       FROM charref_images WHERE enabled = 1 ORDER BY sort_order, id`
-    )
-    .all() as { file_path: string; ref_type: string; strength: number; fidelity: number }[]
-  return rows.map((r) => ({
-    filePath: r.file_path,
-    refType: r.ref_type,
-    strength: r.strength,
-    fidelity: r.fidelity
-  }))
+}
+
+const CHAR_REF_SOURCE_SELECT = `SELECT id, file_path AS filePath, ref_type AS refType, strength, fidelity
+       FROM charref_images`
+
+export function enabledCharRefRows(): CharRefSourceRow[] {
+  return getDb()
+    .prepare(`${CHAR_REF_SOURCE_SELECT} WHERE enabled = 1 ORDER BY sort_order, id`)
+    .all() as CharRefSourceRow[]
 }
 
 /** id 목록으로 조회 (출연 예약 — enabled 무시). 입력 순서 유지 */
-export function charRefRowsByIds(ids: number[]): ReturnType<typeof enabledCharRefRows> {
+export function charRefRowsByIds(ids: number[]): CharRefSourceRow[] {
   if (ids.length === 0) return []
   const rows = getDb()
-    .prepare(
-      `SELECT id, file_path, ref_type, strength, fidelity
-       FROM charref_images WHERE id IN (${ids.map(() => '?').join(',')})`
-    )
-    .all(...ids) as {
-    id: number
-    file_path: string
-    ref_type: string
-    strength: number
-    fidelity: number
-  }[]
-  const mapped = rows.map((r) => ({
-    filePath: r.file_path,
-    refType: r.ref_type,
-    strength: r.strength,
-    fidelity: r.fidelity,
-    id: r.id
-  }))
-  const byId = new Map(mapped.map((r) => [r.id, r]))
-  return ids.flatMap((id) => {
-    const row = byId.get(id)
-    return row
-      ? [
-          {
-            filePath: row.filePath,
-            refType: row.refType,
-            strength: row.strength,
-            fidelity: row.fidelity
-          }
-        ]
-      : []
-  })
+    .prepare(`${CHAR_REF_SOURCE_SELECT} WHERE id IN (${placeholders(ids)})`)
+    .all(...ids) as CharRefSourceRow[]
+  return inIdOrder(rows, ids)
 }

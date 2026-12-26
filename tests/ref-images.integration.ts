@@ -3,7 +3,7 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeDb, getDb, initDb } from '../src/main/db'
-import { addRefImagesFrom, createRefFolder } from '../src/main/refs/repo'
+import { addRefImagesFrom, refFolders } from '../src/main/refs/repo'
 import sharp from '../src/main/sharp'
 
 const environment = vi.hoisted(() => ({ directory: '' }))
@@ -99,7 +99,7 @@ describe('adding references from existing images', () => {
 
   it('keeps an existing folder and falls back to the root for unknown folders', async () => {
     const src = await writeImage(join(outputDir, 'a.png'))
-    const folderId = createRefFolder('vibe', 'Folder')
+    const folderId = refFolders.vibe.create('Folder')
     await addRefImagesFrom('vibe', folderId, [src], [])
     await addRefImagesFrom('vibe', folderId + 100, [src], [])
     const folders = getDb()

@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { normalizeFragmentPath } from '../../shared/fragment-path'
+import { nextSortOrder } from '../db/helpers'
 
 export interface DefaultFragment {
   name: string
@@ -177,22 +178,17 @@ export function seedDefaultDanbooruFragments(db: Database.Database): void {
   )
   if (!plan) return
 
-  const folderOrder = db
-    .prepare('SELECT COALESCE(MAX(sort_order), 0) AS value FROM fragment_folders')
-    .get() as { value: number }
   const folderId = Number(
     db
       .prepare('INSERT INTO fragment_folders (name, sort_order) VALUES (?, ?)')
-      .run(plan.folderName, folderOrder.value + 1).lastInsertRowid
+      .run(plan.folderName, nextSortOrder(db, 'fragment_folders')).lastInsertRowid
   )
 
-  const fragmentOrder = db
-    .prepare('SELECT COALESCE(MAX(sort_order), 0) AS value FROM fragments')
-    .get() as { value: number }
+  const firstOrder = nextSortOrder(db, 'fragments')
   const insert = db.prepare(
     'INSERT INTO fragments (name, content, folder_id, sort_order) VALUES (?, ?, ?, ?)'
   )
   plan.fragments.forEach((fragment, index) => {
-    insert.run(fragment.name, fragment.content, folderId, fragmentOrder.value + index + 1)
+    insert.run(fragment.name, fragment.content, folderId, firstOrder + index)
   })
 }

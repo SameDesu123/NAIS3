@@ -172,17 +172,12 @@ import { countPromptTokens } from './nai/token-counter'
 import {
   addRefImages,
   addRefImagesFrom,
-  collapseRefFolder,
-  colorRefFolder,
-  createRefFolder,
-  deleteRefFolder,
   deleteRefImage,
   duplicateRefImage,
   importMetadataVibes,
   listCharRefs,
   listVibes,
-  renameRefFolder,
-  reorderRefs,
+  refFolders,
   updateRefImage
 } from './refs/repo'
 import { searchTags } from './tags'
@@ -1069,20 +1064,20 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   })
   handle('vibes:duplicate', ({ id }) => ({ id: duplicateRefImage('vibe', id) }))
   handle('vibes:reorder', ({ order }) => {
-    reorderRefs('vibe', order)
+    refFolders.vibe.reorder(order)
   })
-  handle('vibes:folderCreate', ({ name }) => ({ id: createRefFolder('vibe', name) }))
+  handle('vibes:folderCreate', ({ name }) => ({ id: refFolders.vibe.create(name) }))
   handle('vibes:folderRename', ({ id, name }) => {
-    renameRefFolder('vibe', id, name)
+    refFolders.vibe.rename(id, name)
   })
   handle('vibes:folderCollapse', ({ id, collapsed }) => {
-    collapseRefFolder('vibe', id, collapsed)
+    refFolders.vibe.setCollapsed(id, collapsed)
   })
   handle('vibes:folderColor', ({ id, color }) => {
-    colorRefFolder('vibe', id, color)
+    refFolders.vibe.setColor(id, color)
   })
   handle('vibes:folderDelete', ({ id }) => {
-    deleteRefFolder('vibe', id)
+    refFolders.vibe.remove(id)
   })
   handle('vibes:importFromMetadata', async ({ vibes, model, source }) =>
     importMetadataVibes(vibes, model, await metadataSourceThumbnail(source))
@@ -1101,20 +1096,20 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   })
   handle('crefs:duplicate', ({ id }) => ({ id: duplicateRefImage('charref', id) }))
   handle('crefs:reorder', ({ order }) => {
-    reorderRefs('charref', order)
+    refFolders.charref.reorder(order)
   })
-  handle('crefs:folderCreate', ({ name }) => ({ id: createRefFolder('charref', name) }))
+  handle('crefs:folderCreate', ({ name }) => ({ id: refFolders.charref.create(name) }))
   handle('crefs:folderRename', ({ id, name }) => {
-    renameRefFolder('charref', id, name)
+    refFolders.charref.rename(id, name)
   })
   handle('crefs:folderCollapse', ({ id, collapsed }) => {
-    collapseRefFolder('charref', id, collapsed)
+    refFolders.charref.setCollapsed(id, collapsed)
   })
   handle('crefs:folderColor', ({ id, color }) => {
-    colorRefFolder('charref', id, color)
+    refFolders.charref.setColor(id, color)
   })
   handle('crefs:folderDelete', ({ id }) => {
-    deleteRefFolder('charref', id)
+    refFolders.charref.remove(id)
   })
 
   handle('window:control', ({ action }) => {
