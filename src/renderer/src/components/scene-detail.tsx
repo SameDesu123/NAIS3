@@ -1,5 +1,6 @@
 import { ArrowLeft, Loader2, Minus, Play, Plus, Star, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { activeCharacters } from '@shared/generation-request'
 import type { Scene } from '@shared/types'
 import { isMediumEffortModel, promptTokenLimit } from '@shared/nai-models'
 import { imageUrl } from '../lib/constants'
@@ -17,6 +18,7 @@ import { ReserveCount } from './reserve-count'
 import { Button } from './ui/button'
 import { useT } from '../lib/i18n'
 import { hasOpenModal } from '../lib/modal-guard'
+import { usePromptTokens } from '../lib/use-prompt-tokens'
 
 export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
   const t = useT()
@@ -105,44 +107,11 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
   const showTile = streaming || holding
 
   // F9: 씬 에디터 토큰 수를 base(메인)+씬 합산으로 표시 — 실제 전송은 base 뒤에 씬을 붙이므로
-  const [sceneTokens, setSceneTokens] = useState<{ pos: number | null; neg: number | null }>({
-    pos: null,
-    neg: null
-  })
-  useEffect(() => {
-    const enabled = charItems.filter((c) => c.enabled && c.prompt.trim())
-    const posTexts = [
-      appendPrompt(basePrompt, scene.prompt),
-      ...enabled.map((c) => c.prompt)
-    ].filter((t) => t.trim())
-    const negText = appendPrompt(baseNegative, scene.negativePrompt)
-    const negTexts = negText.trim() ? [negText] : []
-    if (posTexts.length === 0 && negTexts.length === 0) {
-      const timer = setTimeout(() => setSceneTokens({ pos: null, neg: null }))
-      return () => clearTimeout(timer)
-    }
-    let cancelled = false
-    const timer = setTimeout(() => {
-      void window.nais
-        .invoke('tokens:count', { texts: [...posTexts, ...negTexts], model })
-        .then(({ counts }) => {
-          if (cancelled) return
-          const sum = (a: number[]): number | null =>
-            a.length === 0 ? null : a.reduce((x, y) => x + y, 0)
-          setSceneTokens({
-            pos: sum(counts.slice(0, posTexts.length)),
-            neg: sum(counts.slice(posTexts.length))
-          })
-        })
-        .catch(() => {
-          if (!cancelled) setSceneTokens({ pos: null, neg: null })
-        })
-    }, 250)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [basePrompt, baseNegative, scene.prompt, scene.negativePrompt, charItems, model])
+  const sceneTokens = usePromptTokens(
+    model,
+    [appendPrompt(basePrompt, scene.prompt), ...activeCharacters(charItems).map((c) => c.prompt)],
+    [appendPrompt(baseNegative, scene.negativePrompt)]
+  )
 
   // ESC로 씬 목록으로 (입력칸 포커스 중엔 먼저 blur, 라이트박스·모달이 열려 있으면 양보)
   useEffect(() => {
@@ -265,7 +234,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
             value={scene.prompt}
             onValueChange={(v) => void update(scene.id, { prompt: v })}
             placeholder={t('ui.scenePrompt')}
-            tokensOverride={sceneTokens.pos}
+            tokensOverride={sceneTokens.positive}
             tokenLimit={tokenLimit}
             className="h-32 max-h-[520px] min-h-24 resize-y"
           />
@@ -280,7 +249,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
             onValueChange={(v) => void update(scene.id, { negativePrompt: v })}
             placeholder={t('ui.sceneNegativePrompt')}
             negative
-            tokensOverride={isMediumEffortModel(model) ? null : sceneTokens.neg}
+            tokensOverride={isMediumEffortModel(model) ? null : sceneTokens.negative}
             tokenLimit={tokenLimit}
             className="h-20 max-h-96 min-h-16 resize-y"
           />

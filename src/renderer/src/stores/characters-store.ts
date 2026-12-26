@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { CharacterCard, CharacterCardPatch } from '@shared/types'
+import { activeCharacters } from '@shared/generation-request'
 import { planRandomCharacterActivation } from '@shared/random-character'
 import { canonicalize, toOrderEntries } from '../lib/folder-list'
 import { createFolderActions, type FolderListState } from '../lib/folder-list-actions'
@@ -52,7 +53,7 @@ export const useCharactersStore = create<CharactersState>((set, get) => ({
 
   createCard: async (folderId, maxCharacters = 6) => {
     const { id } = await window.nais.invoke('chars:create', { name: '', folderId })
-    const enabled = get().items.filter((c) => c.enabled && c.prompt.trim()).length < maxCharacters
+    const enabled = activeCharacters(get().items).length < maxCharacters
     const card: CharacterCard = {
       id,
       name: '',
@@ -72,9 +73,7 @@ export const useCharactersStore = create<CharactersState>((set, get) => ({
 
   updateCard: (id, patch, maxCharacters = 6) => {
     if (patch.enabled === true) {
-      const enabledCount = get().items.filter(
-        (c) => c.enabled && c.prompt.trim() && c.id !== id
-      ).length
+      const enabledCount = activeCharacters(get().items).filter((c) => c.id !== id).length
       if (enabledCount >= maxCharacters) return
     }
     set({
@@ -173,7 +172,7 @@ export const useCharactersStore = create<CharactersState>((set, get) => ({
 
 /** 생성에 포함될 캐릭터 (정규 순서 = v4 use_order 순서) */
 export function enabledCharacters(): CharacterCard[] {
-  return useCharactersStore.getState().items.filter((c) => c.enabled && c.prompt.trim())
+  return activeCharacters(useCharactersStore.getState().items)
 }
 
 /** Usable characters from the most recently activated random candidate range. */

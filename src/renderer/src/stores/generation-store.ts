@@ -10,6 +10,15 @@ import type {
 } from '@shared/types'
 import { hasActiveSearchFilter } from '@shared/search-query'
 import {
+  buildGenerationRequest,
+  DEFAULT_REQUEST,
+  mergePromptParts,
+  parseStoredRequest,
+  randomSeed,
+  toCharacterPrompts,
+  withoutTransientSource
+} from '@shared/generation-request'
+import {
   ANLAS_GUARD_KEYS,
   anlasGuardSettingEntries,
   readAnlasGuardSettings,
@@ -27,34 +36,7 @@ import { toast } from './toast-store'
  * 큐/진행 상태의 진실 공급원은 메인 프로세스다 (이벤트 구독만).
  */
 
-export const DEFAULT_REQUEST: GenerationRequest = {
-  prompt: '',
-  negativePrompt: '',
-  model: 'nai-diffusion-5-curated',
-  width: 832,
-  height: 1216,
-  steps: 23,
-  cfgScale: 7,
-  cfgRescale: 0,
-  sampler: 'k_euler_ancestral',
-  noiseSchedule: 'karras',
-  seed: -1, // -1 = 랜덤
-  variety: false,
-  qualityToggle: true,
-  ucPreset: 0,
-  characterPrompts: [],
-  useCoords: false
-}
-
-export function mergePromptParts(parts: PromptParts): string {
-  return [parts.base, parts.additional, parts.detail].filter((p) => p.trim()).join(', ')
-}
-
-function withoutTransientSource(request: GenerationRequest): GenerationRequest {
-  const rest = { ...request }
-  delete rest.source
-  return rest
-}
+export { DEFAULT_REQUEST, mergePromptParts, randomSeed }
 
 interface GenerationState {
   request: GenerationRequest
@@ -241,13 +223,8 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
     const guard = new Map(guardKeys.map((key, i) => [key as string, guardValues[i].value]))
     set({ anlasGuard: readAnlasGuardSettings((key) => guard.get(key)) })
     const { value } = await window.nais.invoke('settings:get', { key: 'main_params' })
-    if (value) {
-      try {
-        set({ request: withoutTransientSource({ ...DEFAULT_REQUEST, ...JSON.parse(value) }) })
-      } catch {
-        // 손상된 저장값은 기본값으로
-      }
-    }
+    const stored = parseStoredRequest(value)
+    if (stored) set({ request: stored }) // 손상된 저장값은 기본값으로
     set({ hydrated: true })
     const queue = await window.nais.invoke('queue:status', undefined)
     set({ queue })
@@ -266,34 +243,12 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
     // 3분할 꺼진 상태로 뽑은 이미지에 promptParts 메타데이터가 담기면 안 됨
     if (!promptSplitEnabled) delete baseRequest.promptParts
     // 캐릭터는 라이브러리의 enabled 카드에서 구성 (리스트 순서 = v4 use_order 순서)
-    const characterPrompts = enabledCharacters().map((c) => ({
-      prompt: c.prompt,
-      negativePrompt: c.negativePrompt,
-      center: c.center,
-      enabled: true as const
-    }))
-    const randomCharacterPrompts = randomCharacterCandidates().map((c) => ({
-      prompt: c.prompt,
-      negativePrompt: c.negativePrompt,
-      center: c.center,
-      enabled: true as const
-    }))
-    const src = get().source
-    const finalRequest = {
-      ...baseRequest,
-      characterPrompts,
-      source: src
-        ? {
-            imageBase64: src.imageBase64,
-            maskBase64: src.maskBase64,
-            // 공식 웹 기본값: i2i 0.7, 인페인트 1.0
-            strength: request.i2iStrength ?? (src.maskBase64 ? 1 : 0.7),
-            noise: request.i2iNoise ?? 0
-          }
-        : undefined,
-      // i2i는 소스 이미지 해상도를 따른다
-      ...(src ? { width: src.width, height: src.height } : {})
-    }
+    const finalRequest = buildGenerationRequest(baseRequest, {
+      characters: enabledCharacters(),
+      promptSplitEnabled,
+      source: get().source
+    })
+    const randomCharacterPrompts = toCharacterPrompts(randomCharacterCandidates())
     if (!seedLocked) set({ request: baseRequest })
 
     void window.nais.invoke('settings:set', {
@@ -401,10 +356,6 @@ export async function setI2iSource(filePath: string): Promise<void> {
     width: res.width,
     height: res.height
   })
-}
-
-export function randomSeed(): number {
-  return Math.floor(Math.random() * 4294967295)
 }
 
 /** 파라미터를 settings('main_params')에 디바운스 저장 (편집 중 매 키 입력마다 쓰지 않도록) */
