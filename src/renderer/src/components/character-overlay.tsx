@@ -14,7 +14,7 @@ import {
   UserRound,
   X
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CharacterCard } from '@shared/types'
 import { activeCharacters } from '@shared/generation-request'
@@ -29,6 +29,7 @@ import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
 import { applyClickSelection, useSelectAllShortcut } from '../lib/edit-selection'
 import { buildDisplayRows } from '../lib/folder-list'
+import { usePromptTokens } from '../lib/use-prompt-tokens'
 import {
   DEFAULT_POSITION_GUIDES,
   getPositionableCharacters,
@@ -230,32 +231,10 @@ export function CharacterOverlay(): React.JSX.Element {
 
   // 기본 프롬프트 + 캐릭터 프롬프트가 모델별 토큰 한도를 합산 공유 (공홈 실측)
   const basePrompt = useGenerationStore((s) => s.request.prompt)
-  const positiveTexts = useMemo(
-    () => [basePrompt, ...activeCharacters(items).map((c) => c.prompt)].filter((t) => t.trim()),
-    [basePrompt, items]
-  )
-  const [charTokens, setCharTokens] = useState<number | null>(null)
-  useEffect(() => {
-    if (positiveTexts.length === 0) {
-      const timer = setTimeout(() => setCharTokens(null))
-      return () => clearTimeout(timer)
-    }
-    let cancelled = false
-    const timer = setTimeout(() => {
-      void window.nais
-        .invoke('tokens:count', { texts: positiveTexts, model })
-        .then(({ counts }) => {
-          if (!cancelled) setCharTokens(counts.reduce((a, b) => a + b, 0))
-        })
-        .catch(() => {
-          if (!cancelled) setCharTokens(null)
-        })
-    }, 300)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [model, positiveTexts])
+  const { positive: charTokens } = usePromptTokens(model, [
+    basePrompt,
+    ...activeCharacters(items).map((c) => c.prompt)
+  ])
 
   // 선택 모드 헤더 — 스위치/좌표 등 편집 상호작용 제거
   const renderHeaderSelection = (char: CharacterCard): React.ReactNode => {
