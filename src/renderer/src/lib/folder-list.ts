@@ -64,6 +64,11 @@ export function buildDisplayRows<T extends FolderListItem>(
   return rows
 }
 
+/** 화면에 보이는 순서의 아이템 id들 (접힌 폴더 안은 제외) — 구간 선택/전체 선택 기준 */
+export function visibleItemIds<T extends FolderListItem>(rows: DisplayRow<T>[]): number[] {
+  return rows.flatMap((r) => (r.type === 'item' && !r.hidden ? [r.item.id] : []))
+}
+
 interface Block<T extends FolderListItem> {
   folder: ListFolder | null // null = 미분류 단일 아이템 블록
   items: T[]

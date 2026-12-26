@@ -8,14 +8,11 @@ import {
   ImagePlus,
   Pencil,
   Plus,
-  Search,
   TextCursorInput,
   Trash2,
-  UserRound,
-  X
+  UserRound
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useMemo, useState } from 'react'
 import type { CharacterCard } from '@shared/types'
 import {
   canEnableAnotherCharacter,
@@ -26,8 +23,9 @@ import {
 } from '@shared/nai-models'
 import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
-import { applyClickSelection, useSelectAllShortcut } from '../lib/edit-selection'
-import { buildDisplayRows } from '../lib/folder-list'
+import { useThumbnailPreview } from '../lib/thumbnail-preview'
+import { useListSelection } from '../lib/edit-selection'
+import { buildDisplayRows, visibleItemIds } from '../lib/folder-list'
 import {
   DEFAULT_POSITION_GUIDES,
   getPositionableCharacters,
@@ -37,9 +35,17 @@ import {
 import { useCharactersStore } from '../stores/characters-store'
 import { useGenerationStore } from '../stores/generation-store'
 import { toast } from '../stores/toast-store'
-import { askConfirm, askText } from '../stores/dialog-store'
+import { askText } from '../stores/dialog-store'
 import { FolderListView } from './folder-list-view'
 import { CharacterPositionEditor, CharacterPositionPanel } from './character-position-editor'
+import {
+  BulkEditBar,
+  OverlayCloseButton,
+  OverlaySearch,
+  SelectionBar,
+  SelectionMark,
+  ThumbnailPreviewImage
+} from './library-overlay'
 import { PromptEditor } from './prompt-editor'
 import { ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
 import { Button } from './ui/button'
@@ -119,38 +125,8 @@ export function CharacterOverlay(): React.JSX.Element {
   const [positionGuides, setPositionGuides] =
     useState<PositionGuideSettings>(DEFAULT_POSITION_GUIDES)
 
-  const [selected, setSelected] = useState<Set<number>>(new Set())
   const [bulkPromptOpen, setBulkPromptOpen] = useState(false)
-  const anchorRef = useRef<number | null>(null)
-  const toggleSelectionMode = (mode: 'edit' | 'random'): void => {
-    setSelectionMode((current) => (current === mode ? null : mode))
-    setSelected(new Set())
-    setExpandedId(null)
-    anchorRef.current = null
-  }
-  /** 썸네일 호버 미리보기 — 카드 오른쪽 바깥에 고정 위치로 (카드 내용을 가리지 않게) */
-  const [hoverPreview, setHoverPreview] = useState<{
-    src: string
-    top: number
-    left: number
-  } | null>(null)
-
-  const showPreview = (e: React.MouseEvent, src: string): void => {
-    const card = (e.currentTarget as HTMLElement).closest('[data-char-card]')
-    if (!card) return
-    const rect = card.getBoundingClientRect()
-    const size = 176
-    const top = Math.max(
-      8,
-      Math.min(rect.top + rect.height / 2 - size / 2, window.innerHeight - size - 8)
-    )
-    const rightSpace = window.innerWidth - (rect.right + 10)
-    const left =
-      rightSpace >= size + 8
-        ? rect.right + 10
-        : Math.max(8, Math.min(rect.left - size - 10, window.innerWidth - size - 8))
-    setHoverPreview({ src, top, left })
-  }
+  const { preview, showPreview, hidePreview } = useThumbnailPreview()
 
   const searching = search.trim().length > 0
   const rows = useMemo(() => {
@@ -188,19 +164,18 @@ export function CharacterOverlay(): React.JSX.Element {
   }
 
   // 화면에 보이는 순서의 카드 id들 (Shift 구간/Ctrl+A 기준)
-  const visibleIds = useMemo(
-    () => rows.flatMap((r) => (r.type === 'item' && !r.hidden ? [r.item.id] : [])),
-    [rows]
-  )
+  const visibleIds = useMemo(() => visibleItemIds(rows), [rows])
   const usableIds = useMemo(
     () => new Set(items.filter((item) => item.prompt.trim()).map((item) => item.id)),
     [items]
   )
   const selectableIds = randomMode ? visibleIds.filter((id) => usableIds.has(id)) : visibleIds
-  useSelectAllShortcut(selectionMode !== null, () => setSelected(new Set(selectableIds)))
-  const selectItem = (id: number, e: React.MouseEvent): void => {
-    if (!selectableIds.includes(id)) return
-    setSelected((prev) => applyClickSelection(prev, selectableIds, id, e, anchorRef))
+  const selection = useListSelection(selectionMode !== null, selectableIds)
+  const { selected } = selection
+  const toggleSelectionMode = (mode: 'edit' | 'random'): void => {
+    setSelectionMode((current) => (current === mode ? null : mode))
+    selection.reset()
+    setExpandedId(null)
   }
 
   const callRandomCharacter = (): void => {
@@ -208,23 +183,6 @@ export function CharacterOverlay(): React.JSX.Element {
     if (!picked) return
     const label = picked.name.trim() || picked.prompt.trim().slice(0, 40)
     toast(t('ui.randomlyActivatedValue', label), 'success')
-  }
-
-  const bulkDelete = async (): Promise<void> => {
-    if (
-      !(await askConfirm(t('ui.deleteSelected'), {
-        message: t('ui.deletesValueSelectedCharacters', selected.size),
-        confirmLabel: t('ui.delete'),
-        danger: true
-      }))
-    )
-      return
-    for (const id of selected) removeCard(id)
-    setSelected(new Set())
-  }
-  const bulkDuplicate = async (): Promise<void> => {
-    for (const id of visibleIds.filter((id) => selected.has(id))) await duplicateCard(id)
-    setSelected(new Set())
   }
 
   // 기본 프롬프트 + 캐릭터 프롬프트가 모델별 토큰 한도를 합산 공유 (공홈 실측)
@@ -271,16 +229,9 @@ export function CharacterOverlay(): React.JSX.Element {
           unavailable ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
         )}
         title={unavailable ? t('ui.emptyPromptCharactersCannotBeSelected') : undefined}
-        onClick={(e) => selectItem(char.id, e)}
+        onClick={(e) => selection.selectItem(char.id, e)}
       >
-        <span
-          className={cn(
-            'grid size-4 shrink-0 place-items-center rounded border-2',
-            checked ? 'border-accent bg-accent text-on-accent' : 'border-line'
-          )}
-        >
-          {checked && <span className="text-[9px] leading-none">✓</span>}
-        </span>
+        <SelectionMark checked={checked} />
         {char.thumbnail ? (
           <img
             src={`data:image/webp;base64,${char.thumbnail}`}
@@ -304,7 +255,7 @@ export function CharacterOverlay(): React.JSX.Element {
 
   const renderHeader = (char: CharacterCard): React.ReactNode => (
     <div
-      data-char-card
+      data-preview-card
       className={cn('flex h-10 items-center gap-2 px-2', !char.enabled && 'opacity-55')}
     >
       <Switch
@@ -324,7 +275,7 @@ export function CharacterOverlay(): React.JSX.Element {
           className="size-8 shrink-0 rounded-md object-cover"
           alt=""
           onMouseEnter={(e) => showPreview(e, char.thumbnail)}
-          onMouseLeave={() => setHoverPreview(null)}
+          onMouseLeave={hidePreview}
         />
       ) : (
         <div className="grid size-8 shrink-0 place-items-center rounded-md bg-surface-2 text-faint">
@@ -442,15 +393,7 @@ export function CharacterOverlay(): React.JSX.Element {
   return (
     <div className="flex h-full flex-col gap-2">
       <div className="flex items-center gap-2">
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-7 w-7"
-          title={t('ui.close')}
-          onClick={() => setOverlayOpen(false)}
-        >
-          <X size={15} />
-        </Button>
+        <OverlayCloseButton onClose={() => setOverlayOpen(false)} />
         <span className="text-[13px] font-medium">{t('ui.character')}</span>
         {enabledCount > 0 && (
           <span
@@ -518,17 +461,7 @@ export function CharacterOverlay(): React.JSX.Element {
         />
       )}
 
-      <div className="flex items-center gap-1.5">
-        <div className="relative flex-1">
-          <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-faint" />
-          <Input
-            className="pl-7"
-            value={search}
-            placeholder={t('ui.searchNameOrPrompt')}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-      </div>
+      <OverlaySearch value={search} placeholder={t('ui.searchNameOrPrompt')} onChange={setSearch} />
 
       {/* 툴바 — 왼쪽 절반은 아이콘 버튼이 1/n씩, 오른쪽 절반은 추가 버튼 */}
       <div className="grid grid-cols-2 gap-1.5">
@@ -559,23 +492,10 @@ export function CharacterOverlay(): React.JSX.Element {
 
       {/* 랜덤 후보 선택 바 — 선택 범위를 유지한 채 여러 번 다시 뽑을 수 있다 */}
       {randomMode && (
-        <div className="flex flex-wrap items-center gap-1 border-b border-line pb-2 text-[12px]">
-          <span className="text-muted">
-            {t('ui.chooseRandomCharacterCandidatesShiftClickToSelectARange')}
-          </span>
-          <span className="text-muted">{t('ui.valueItems', selected.size)}</span>
-          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(selectableIds))}>
-            {t('ui.all')}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={selected.size === 0}
-            onClick={() => setSelected(new Set())}
-          >
-            {t('ui.clear')}
-          </Button>
-          <div className="flex-1" />
+        <SelectionBar
+          selection={selection}
+          hint={t('ui.chooseRandomCharacterCandidatesShiftClickToSelectARange')}
+        >
           <Button
             size="sm"
             variant="accent"
@@ -585,34 +505,18 @@ export function CharacterOverlay(): React.JSX.Element {
           >
             <Dices size={12} /> {t('ui.randomCall')}
           </Button>
-        </div>
+        </SelectionBar>
       )}
 
       {/* 편집 모드 일괄 작업 바 — 검색 아래 */}
       {editMode && (
-        <div className="flex flex-wrap items-center gap-1 border-b border-line pb-2 text-[12px]">
-          <span className="text-muted">{t('ui.valueItems', selected.size)}</span>
-          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(visibleIds))}>
-            {t('ui.all')}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={selected.size === 0}
-            onClick={() => setSelected(new Set())}
-          >
-            {t('ui.clear')}
-          </Button>
-          <div className="flex-1" />
-          <Button
-            size="sm"
-            variant="ghost"
-            className="gap-1"
-            disabled={selected.size === 0}
-            onClick={() => void bulkDuplicate()}
-          >
-            <Copy size={12} /> {t('ui.duplicate')}
-          </Button>
+        <BulkEditBar
+          selection={selection}
+          visibleIds={visibleIds}
+          deleteMessage={t('ui.deletesValueSelectedCharacters', selected.size)}
+          onDuplicate={duplicateCard}
+          onDelete={removeCard}
+        >
           <Button
             size="sm"
             variant="ghost"
@@ -622,21 +526,12 @@ export function CharacterOverlay(): React.JSX.Element {
           >
             <TextCursorInput size={12} /> {t('ui.injectPrompt')}
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="gap-1 text-danger-ink hover:text-danger-ink"
-            disabled={selected.size === 0}
-            onClick={() => void bulkDelete()}
-          >
-            <Trash2 size={12} /> {t('ui.delete')}
-          </Button>
-        </div>
+        </BulkEditBar>
       )}
 
       <div
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden no-scrollbar"
-        onScroll={() => setHoverPreview(null)}
+        onScroll={hidePreview}
       >
         <FolderListView
           rows={rows}
@@ -706,16 +601,7 @@ export function CharacterOverlay(): React.JSX.Element {
         />
       )}
 
-      {hoverPreview &&
-        createPortal(
-          <img
-            src={`data:image/webp;base64,${hoverPreview.src}`}
-            className="pointer-events-none fixed z-50 size-44 rounded-lg border border-line object-cover shadow-2xl"
-            style={{ top: hoverPreview.top, left: hoverPreview.left }}
-            alt=""
-          />,
-          document.body
-        )}
+      <ThumbnailPreviewImage preview={preview} />
 
       {v5 && (
         <CharacterPositionEditor

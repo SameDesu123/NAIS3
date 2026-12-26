@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /**
  * 편집 모드 다중 선택 (씬 카드 편집과 동일):
@@ -42,4 +42,35 @@ export function useSelectAllShortcut(active: boolean, onSelectAll: () => void): 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [active, onSelectAll])
+}
+
+export interface ListSelection {
+  selected: Set<number>
+  selectItem: (id: number, e: { shiftKey: boolean }) => void
+  selectAll: () => void
+  clear: () => void
+  /** 선택과 구간 기준점을 함께 비운다 (선택 모드를 켜고 끌 때) */
+  reset: () => void
+}
+
+/** 라이브러리 선택 모드 상태 — selectableIds는 화면에 보이는 순서여야 구간 선택이 맞다 */
+export function useListSelection(active: boolean, selectableIds: number[]): ListSelection {
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const anchorRef = useRef<number | null>(null)
+  const selectAll = (): void => setSelected(new Set(selectableIds))
+  const clear = (): void => setSelected(new Set())
+  useSelectAllShortcut(active, selectAll)
+  return {
+    selected,
+    selectItem: (id, e) => {
+      if (!selectableIds.includes(id)) return
+      setSelected((prev) => applyClickSelection(prev, selectableIds, id, e, anchorRef))
+    },
+    selectAll,
+    clear,
+    reset: () => {
+      clear()
+      anchorRef.current = null
+    }
+  }
 }

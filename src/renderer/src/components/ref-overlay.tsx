@@ -4,13 +4,10 @@ import {
   FolderPlus,
   ImagePlus,
   Pencil,
-  Search,
   SlidersHorizontal,
-  Trash2,
-  X
+  Trash2
 } from 'lucide-react'
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useMemo, useState } from 'react'
 import { modelCapabilities } from '@shared/nai-models'
 import {
   baseReferenceType,
@@ -27,13 +24,21 @@ import type { CharRefItem, CharRefType, VibeItem } from '@shared/types'
 import { useGenerationStore } from '../stores/generation-store'
 import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
-import { applyClickSelection, useSelectAllShortcut } from '../lib/edit-selection'
-import { buildDisplayRows } from '../lib/folder-list'
+import { useThumbnailPreview } from '../lib/thumbnail-preview'
+import { useListSelection } from '../lib/edit-selection'
+import { buildDisplayRows, visibleItemIds } from '../lib/folder-list'
 import { isLeavingDropZone, useDragEndCleanup } from '../lib/drop-zone'
 import { REFERENCE_TYPE_LABELS, refsStoreFor } from '../stores/refs-store'
-import { askConfirm, askText } from '../stores/dialog-store'
+import { askText } from '../stores/dialog-store'
 import { DropOverlay } from './drop-overlay'
 import { FolderListView } from './folder-list-view'
+import {
+  BulkEditBar,
+  OverlayCloseButton,
+  OverlaySearch,
+  SelectionMark,
+  ThumbnailPreviewImage
+} from './library-overlay'
 import { Button } from './ui/button'
 import { ToolbarIconButton, ToolbarIconGroup } from './ui/toolbar-icon-button'
 import { ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
@@ -68,7 +73,7 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
 
   const [search, setSearch] = useState('')
   const [expandedId, setExpandedId] = useState<number | null>(null)
-  const [preview, setPreview] = useState<{ src: string; top: number; left: number } | null>(null)
+  const { preview, showPreview, hidePreview } = useThumbnailPreview()
 
   // 이미지 드롭 — 외부 파일 또는 히스토리·씬 썸네일(내부 드래그 nais/file-path)
   const [dragOver, setDragOver] = useState(false)
@@ -85,15 +90,7 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
 
   // 편집 모드 — 다중 선택 (일반 클릭=교체, Ctrl=토글, Shift=구간, Ctrl+A=전체)
   const [editMode, setEditMode] = useState(false)
-  const [selected, setSelected] = useState<Set<number>>(new Set())
   const [bulkParamsOpen, setBulkParamsOpen] = useState(false)
-  const anchorRef = useRef<number | null>(null)
-  const toggleEditMode = (): void => {
-    setEditMode((v) => !v)
-    setSelected(new Set())
-    setExpandedId(null)
-    anchorRef.current = null
-  }
 
   const searching = search.trim().length > 0
   const rows = useMemo(() => {
@@ -111,53 +108,19 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
   const enabledCount = items.filter((i) => i.enabled).length
 
   // 화면에 보이는 순서의 아이템 id들 (Shift 구간/Ctrl+A 기준)
-  const visibleIds = useMemo(
-    () => rows.flatMap((r) => (r.type === 'item' && !r.hidden ? [r.item.id] : [])),
-    [rows]
-  )
-  useSelectAllShortcut(editMode, () => setSelected(new Set(visibleIds)))
-  const selectItem = (id: number, e: React.MouseEvent): void =>
-    setSelected((prev) => applyClickSelection(prev, visibleIds, id, e, anchorRef))
+  const visibleIds = useMemo(() => visibleItemIds(rows), [rows])
+  const selection = useListSelection(editMode, visibleIds)
+  const { selected } = selection
+  const toggleEditMode = (): void => {
+    setEditMode((v) => !v)
+    selection.reset()
+    setExpandedId(null)
+  }
   // memo된 카드가 모델 전환·편집 모드·선택 변화에 리렌더되도록
   const renderKey = useMemo(
     () => `${model}:${editMode ? Array.from(selected).join(',') : ''}`,
     [model, editMode, selected]
   )
-
-  const bulkDelete = async (): Promise<void> => {
-    if (
-      !(await askConfirm(t('ui.deleteSelected'), {
-        message: t('ui.deletesValueSelectedItems', selected.size),
-        confirmLabel: t('ui.delete'),
-        danger: true
-      }))
-    )
-      return
-    for (const id of selected) remove(id)
-    setSelected(new Set())
-  }
-  const bulkDuplicate = async (): Promise<void> => {
-    // 보이는 순서대로 복제
-    for (const id of visibleIds.filter((id) => selected.has(id))) await duplicate(id)
-    setSelected(new Set())
-  }
-
-  const showPreview = (e: React.MouseEvent, thumb: string): void => {
-    const card = (e.currentTarget as HTMLElement).closest('[data-ref-card]')
-    if (!card) return
-    const rect = card.getBoundingClientRect()
-    const size = 176
-    const top = Math.max(
-      8,
-      Math.min(rect.top + rect.height / 2 - size / 2, window.innerHeight - size - 8)
-    )
-    const rightSpace = window.innerWidth - (rect.right + 10)
-    const left =
-      rightSpace >= size + 8
-        ? rect.right + 10
-        : Math.max(8, Math.min(rect.left - size - 10, window.innerWidth - size - 8))
-    setPreview({ src: thumb, top, left })
-  }
 
   const renderHeader = (row: { id: number }): React.ReactNode => {
     const item = byId.get(row.id)
@@ -167,16 +130,9 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
       return (
         <div
           className="flex h-10 cursor-pointer select-none items-center gap-2 px-2"
-          onClick={(e) => selectItem(item.id, e)}
+          onClick={(e) => selection.selectItem(item.id, e)}
         >
-          <span
-            className={cn(
-              'grid size-4 shrink-0 place-items-center rounded border-2',
-              checked ? 'border-accent bg-accent text-on-accent' : 'border-line'
-            )}
-          >
-            {checked && <span className="text-[9px] leading-none">✓</span>}
-          </span>
+          <SelectionMark checked={checked} />
           {item.thumbnail ? (
             <img
               src={`data:image/webp;base64,${item.thumbnail}`}
@@ -202,7 +158,7 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
     }
     return (
       <div
-        data-ref-card
+        data-preview-card
         className={cn('flex h-10 items-center gap-2 px-2', !item.enabled && 'opacity-55')}
       >
         <Switch checked={item.enabled} onCheckedChange={(v) => update(item.id, { enabled: v })} />
@@ -212,7 +168,7 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
             className="size-7 shrink-0 rounded object-cover"
             alt=""
             onMouseEnter={(e) => showPreview(e, item.thumbnail)}
-            onMouseLeave={() => setPreview(null)}
+            onMouseLeave={hidePreview}
           />
         ) : (
           <div className="grid size-7 shrink-0 place-items-center rounded bg-surface-2 text-faint">
@@ -303,16 +259,7 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
       onDrop={onDrop}
     >
       <div className="flex items-center gap-2">
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-7 w-7 shrink-0"
-          aria-label={t('ui.close')}
-          title={t('ui.close')}
-          onClick={() => setOverlayOpen(false)}
-        >
-          <X size={15} />
-        </Button>
+        <OverlayCloseButton onClose={() => setOverlayOpen(false)} />
         <span className="min-w-0 truncate text-[13px] font-medium">
           {kind === 'vibe' ? t('ui.vibeTransfer') : t('ui.characterReference')}
         </span>
@@ -337,17 +284,7 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
         )}
       </div>
 
-      <div className="flex items-center gap-1.5">
-        <div className="relative flex-1">
-          <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-faint" />
-          <Input
-            className="pl-7"
-            value={search}
-            placeholder={t('ui.search')}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-      </div>
+      <OverlaySearch value={search} placeholder={t('ui.search')} onChange={setSearch} />
 
       {/* 툴바 — 왼쪽 절반은 아이콘 버튼이 1/n씩, 오른쪽 절반은 추가 버튼 */}
       <div className="grid grid-cols-2 gap-1.5">
@@ -372,29 +309,13 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
 
       {/* 편집 모드 일괄 작업 바 — 검색 아래 */}
       {editMode && (
-        <div className="flex flex-wrap items-center gap-1 border-b border-line pb-2 text-[12px]">
-          <span className="text-muted">{t('ui.valueItems', selected.size)}</span>
-          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(visibleIds))}>
-            {t('ui.all')}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={selected.size === 0}
-            onClick={() => setSelected(new Set())}
-          >
-            {t('ui.clear')}
-          </Button>
-          <div className="flex-1" />
-          <Button
-            size="sm"
-            variant="ghost"
-            className="gap-1"
-            disabled={selected.size === 0}
-            onClick={() => void bulkDuplicate()}
-          >
-            <Copy size={12} /> {t('ui.duplicate')}
-          </Button>
+        <BulkEditBar
+          selection={selection}
+          visibleIds={visibleIds}
+          deleteMessage={t('ui.deletesValueSelectedItems', selected.size)}
+          onDuplicate={duplicate}
+          onDelete={remove}
+        >
           <Button
             size="sm"
             variant="ghost"
@@ -404,21 +325,12 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
           >
             <SlidersHorizontal size={12} /> {t('ui.parameters')}
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="gap-1 text-danger-ink hover:text-danger-ink"
-            disabled={selected.size === 0}
-            onClick={() => void bulkDelete()}
-          >
-            <Trash2 size={12} /> {t('ui.delete')}
-          </Button>
-        </div>
+        </BulkEditBar>
       )}
 
       <div
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden no-scrollbar"
-        onScroll={() => setPreview(null)}
+        onScroll={hidePreview}
       >
         <FolderListView
           rows={rows}
@@ -497,16 +409,7 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
         />
       )}
 
-      {preview &&
-        createPortal(
-          <img
-            src={`data:image/webp;base64,${preview.src}`}
-            className="pointer-events-none fixed z-50 size-44 rounded-lg border border-line object-cover shadow-2xl"
-            style={{ top: preview.top, left: preview.left }}
-            alt=""
-          />,
-          document.body
-        )}
+      <ThumbnailPreviewImage preview={preview} />
     </div>
   )
 }
