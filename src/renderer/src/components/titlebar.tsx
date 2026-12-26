@@ -14,20 +14,16 @@ import {
 import { motion } from 'motion/react'
 import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
+import { useAnlasEstimateInput } from '../lib/use-anlas-estimate'
 import { useGenerationStore } from '../stores/generation-store'
 import { useLayoutStore } from '../stores/layout-store'
 import { useUpdateStore } from '../stores/update-store'
-import { useVibesStore, useCharRefsStore } from '../stores/refs-store'
 import {
   displayOpusUsagePercent,
-  effectiveGenerationStrength,
   estimateAnlas,
   formatOpusUsageRefill,
   opusUsagePurchasedPercent
 } from '@shared/anlas'
-import { inpaintingModelFor, modelCapabilities } from '@shared/nai-models'
-import { sentReferenceCount } from '@shared/precise-reference'
-import { snapNaiResolution } from '@shared/nai-resolution'
 import { PageNav } from './page-nav'
 import { ThemeToggle } from './theme-toggle'
 
@@ -285,48 +281,8 @@ export function Titlebar(): React.JSX.Element {
   const onboardingOpen = useLayoutStore((s) => s.onboardingOpen)
   const onboardingFinished = useLayoutStore((s) => s.onboardingFinished)
   const anlasBalance = useGenerationStore((s) => s.anlasBalance)
-  const opusUsage = useGenerationStore((s) => s.opusUsage)
 
-  // 이번 생성에 소모될 Anlas 추정 (고해상도·캐릭터 레퍼런스·미인코딩 바이브 등)
-  const model = useGenerationStore((s) => s.request.model)
-  const width = useGenerationStore((s) => s.request.width)
-  const height = useGenerationStore((s) => s.request.height)
-  const steps = useGenerationStore((s) => s.request.steps)
-  const i2iStrength = useGenerationStore((s) => s.request.i2iStrength)
-  const source = useGenerationStore((s) => s.source)
-  const batchCount = useGenerationStore((s) => s.batchCount)
-  const tier = useGenerationStore((s) => s.subscriptionTier)
-  const unencodedVibes = useVibesStore(
-    (s) => s.items.filter((v) => v.enabled && !v.encodedModels?.includes(model)).length
-  )
-  const enabledVibes = useVibesStore((s) => s.items.filter((v) => v.enabled).length)
-  const capabilities = modelCapabilities(model)
-  const estimateModel = source?.maskBase64 ? inpaintingModelFor(model) : model
-  const sentCrefs = useCharRefsStore((s) =>
-    sentReferenceCount(
-      s.items.filter((c) => c.enabled).map((c) => c.refType),
-      estimateModel,
-      Boolean(source?.maskBase64)
-    )
-  )
-  const estimateSize = source ? snapNaiResolution(source.width, source.height) : { width, height }
-  const anlasCost = estimateAnlas({
-    model: estimateModel,
-    width: estimateSize.width,
-    height: estimateSize.height,
-    steps,
-    strength: effectiveGenerationStrength(
-      Boolean(source),
-      Boolean(source?.maskBase64),
-      i2iStrength
-    ),
-    charRefCount: sentCrefs,
-    isOpus: tier === 'opus',
-    opusUsageExhausted: opusUsage?.isNegative,
-    batchCount,
-    vibeCount: capabilities.vibes ? enabledVibes : 0,
-    unencodedVibes: capabilities.vibes ? unencodedVibes : 0
-  }).total
+  const anlasCost = estimateAnlas(useAnlasEstimateInput()).total
 
   // 첫 실행 온보딩 중엔 창 컨트롤(과 DEV 표시)만 — 앱 기능은 온보딩을 마친 뒤에 드러낸다.
   // 바탕은 투명하게 두어 온보딩 배경 무늬가 창 맨 위까지 이어지게 (배경보다 위에 그린다)

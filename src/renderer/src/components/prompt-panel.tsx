@@ -13,25 +13,20 @@ import {
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  effectiveGenerationStrength,
-  estimateAnlas,
-  formatAnlasEstimate,
-  isOpusUsageDepleted,
-  type AnlasEstimateInput
-} from '@shared/anlas'
+import { estimateAnlas, formatAnlasEstimate } from '@shared/anlas'
 import { formatAnlasPaidReasons, generationCharge } from '@shared/anlas-guard'
+import { activeCharacters } from '@shared/generation-request'
 import type { MessageId } from '@shared/i18n'
 import { snapNaiResolution } from '@shared/nai-resolution'
 import {
-  inpaintingModelFor,
   isMediumEffortModel,
   MEDIUM_EFFORT_FIXED,
   modelCapabilities,
   promptTokenLimit
 } from '@shared/nai-models'
-import { sentReferenceCount } from '@shared/precise-reference'
 import { useT } from '../lib/i18n'
+import { useAnlasEstimateInput } from '../lib/use-anlas-estimate'
+import { usePromptTokens } from '../lib/use-prompt-tokens'
 import { useCharactersStore } from '../stores/characters-store'
 import { useFragmentsStore } from '../stores/fragments-store'
 import { useGenerationStore } from '../stores/generation-store'
@@ -55,10 +50,6 @@ export function PromptPanel(): React.JSX.Element {
   const prompt = useGenerationStore((s) => s.request.prompt)
   const negativePrompt = useGenerationStore((s) => s.request.negativePrompt)
   const promptParts = useGenerationStore((s) => s.request.promptParts)
-  const width = useGenerationStore((s) => s.request.width)
-  const height = useGenerationStore((s) => s.request.height)
-  const steps = useGenerationStore((s) => s.request.steps)
-  const i2iStrength = useGenerationStore((s) => s.request.i2iStrength)
   const patch = useGenerationStore((s) => s.patchRequest)
   const patchPromptParts = useGenerationStore((s) => s.patchPromptParts)
   const promptSplitEnabled = useGenerationStore((s) => s.promptSplitEnabled)
@@ -73,8 +64,7 @@ export function PromptPanel(): React.JSX.Element {
   const charOverlayOpen = useCharactersStore((s) => s.overlayOpen)
   const toggleCharOverlay = useCharactersStore((s) => s.toggleOverlay)
   const enabledCharPromptsJoined = useCharactersStore((s) =>
-    s.items
-      .filter((c) => c.enabled && c.prompt.trim())
+    activeCharacters(s.items)
       .map((c) => c.prompt)
       .join('\0')
   )
@@ -82,26 +72,11 @@ export function PromptPanel(): React.JSX.Element {
   const setFragOverlayOpen = useFragmentsStore((s) => s.setOverlayOpen)
   const vibeOverlayOpen = useVibesStore((s) => s.overlayOpen)
   const setVibeOverlayOpen = useVibesStore((s) => s.setOverlayOpen)
-  const enabledVibes = useVibesStore((s) => s.items.filter((v) => v.enabled).length)
-  const unencodedVibes = useVibesStore(
-    (s) => s.items.filter((v) => v.enabled && !v.encodedModels?.includes(model)).length
-  )
   const crefOverlayOpen = useCharRefsStore((s) => s.overlayOpen)
   const setCrefOpen = useCharRefsStore((s) => s.setOverlayOpen)
   const source = useGenerationStore((s) => s.source)
-  const opusUsage = useGenerationStore((s) => s.opusUsage)
   const capabilities = modelCapabilities(model)
   const tokenLimit = promptTokenLimit(model)
-  const estimateModel = source?.maskBase64 ? inpaintingModelFor(model) : model
-  // 실제로 보낼 레퍼런스만 (Outfit 미지원 모델의 Outfit, V5 인페인트는 제외 — 각 5 Anlas)
-  const sentCrefs = useCharRefsStore((s) =>
-    sentReferenceCount(
-      s.items.filter((c) => c.enabled).map((c) => c.refType),
-      estimateModel,
-      Boolean(source?.maskBase64)
-    )
-  )
-  const estimateSize = source ? snapNaiResolution(source.width, source.height) : { width, height }
   const paramsOpen = useLayoutStore((s) => s.paramsOpen)
   const setParamsOpen = useLayoutStore((s) => s.setParamsOpen)
   const quickGenerationControlsEnabled = useLayoutStore((s) => s.quickGenerationControlsEnabled)
@@ -180,76 +155,9 @@ export function PromptPanel(): React.JSX.Element {
 
   // 토큰 표시: 포지티브는 기본+캐릭터 합산(공홈과 동일), 네거티브는 메인 것만 —
   // 공홈이 메인 네거와 캐릭터 네거를 별개로 세므로 합산하지 않는다 (캐릭 네거는 카드에서 자체 표시)
-  const [tokenTotals, setTokenTotals] = useState<{ pos: number | null; neg: number | null }>({
-    pos: null,
-    neg: null
-  })
-  useEffect(() => {
-    const posTexts = [prompt, ...enabledCharPrompts].filter((t) => t.trim())
-    const negTexts = [negativePrompt].filter((t) => t.trim())
-    if (posTexts.length === 0 && negTexts.length === 0) {
-      const timer = setTimeout(() => setTokenTotals({ pos: null, neg: null }))
-      return () => clearTimeout(timer)
-    }
-    let cancelled = false
-    const timer = setTimeout(() => {
-      void window.nais
-        .invoke('tokens:count', { texts: [...posTexts, ...negTexts], model })
-        .then(({ counts }) => {
-          if (cancelled) return
-          // 캡션별로 센 결과를 그대로 합산한다 (T5만 각 캡션에 EOS 포함).
-          const sum = (arr: number[]): number | null =>
-            arr.length === 0 ? null : arr.reduce((a, b) => a + b, 0)
-          setTokenTotals({
-            pos: sum(counts.slice(0, posTexts.length)),
-            neg: sum(counts.slice(posTexts.length))
-          })
-        })
-        .catch(() => {
-          if (!cancelled) setTokenTotals({ pos: null, neg: null })
-        })
-    }, 250)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [model, prompt, negativePrompt, enabledCharPrompts])
+  const tokenTotals = usePromptTokens(model, [prompt, ...enabledCharPrompts], [negativePrompt])
 
-  const estimateInput = useMemo(
-    (): AnlasEstimateInput => ({
-      model: estimateModel,
-      width: estimateSize.width,
-      height: estimateSize.height,
-      steps,
-      strength: effectiveGenerationStrength(
-        Boolean(source),
-        Boolean(source?.maskBase64),
-        i2iStrength
-      ),
-      charRefCount: sentCrefs,
-      isOpus: subscriptionTier === 'opus',
-      // 메인 판정(isOpusUsageExhausted)과 같은 기준이어야 미리 알림이 실제 차단과 맞는다
-      opusUsageExhausted: opusUsage ? isOpusUsageDepleted(opusUsage) : undefined,
-      batchCount,
-      vibeCount: capabilities.vibes ? enabledVibes : 0,
-      unencodedVibes: capabilities.vibes ? unencodedVibes : 0
-    }),
-    [
-      estimateModel,
-      estimateSize.width,
-      estimateSize.height,
-      steps,
-      i2iStrength,
-      source,
-      subscriptionTier,
-      opusUsage,
-      batchCount,
-      sentCrefs,
-      enabledVibes,
-      unencodedVibes,
-      capabilities.vibes
-    ]
-  )
+  const estimateInput = useAnlasEstimateInput()
   const anlas = useMemo(() => estimateAnlas(estimateInput), [estimateInput])
   // 무료 범위 지킴이를 켰으면 막힐 요청을 생성 전에 미리 알린다 (실제 차단은 메인)
   const blockPaid = useGenerationStore((s) => s.anlasGuard.blockPaid)
@@ -344,7 +252,9 @@ export function PromptPanel(): React.JSX.Element {
               onToggle={() => setPosCollapsed((v) => !v)}
               action={
                 <div className="flex items-center gap-1">
-                  {promptSplitEnabled && <TokenBadge tokens={tokenTotals.pos} limit={tokenLimit} />}
+                  {promptSplitEnabled && (
+                    <TokenBadge tokens={tokenTotals.positive} limit={tokenLimit} />
+                  )}
                   <SyntaxHelp />
                 </div>
               }
@@ -360,7 +270,7 @@ export function PromptPanel(): React.JSX.Element {
                   ariaLabel={t('ui.prompt')}
                   className="min-h-0 flex-1"
                   value={prompt}
-                  tokensOverride={tokenTotals.pos}
+                  tokensOverride={tokenTotals.positive}
                   tokenLimit={tokenLimit}
                   placeholder={t('ui.value1girlTagAutocompleteFragment')}
                   onValueChange={handlePositiveChange}
@@ -404,7 +314,7 @@ export function PromptPanel(): React.JSX.Element {
                 className="min-h-0 flex-1"
                 value={negativePrompt}
                 // Medium effort는 사용자 UC를 보내지 않으므로 토큰 수·한도 경고도 숨김
-                tokensOverride={isMediumEffortModel(model) ? null : tokenTotals.neg}
+                tokensOverride={isMediumEffortModel(model) ? null : tokenTotals.negative}
                 tokenLimit={tokenLimit}
                 placeholder={t('ui.appendedAfterTheUcPreset')}
                 onValueChange={handleNegativeChange}
@@ -434,7 +344,7 @@ export function PromptPanel(): React.JSX.Element {
           active={vibeOverlayOpen}
           icon={<Layers size={14} />}
           label="ui.vibes"
-          badge={capabilities.vibes ? enabledVibes : 0}
+          badge={estimateInput.vibeCount}
           disabled={!capabilities.vibes}
           onClick={() => only('vibe')}
         />
@@ -442,7 +352,7 @@ export function PromptPanel(): React.JSX.Element {
           active={crefOverlayOpen}
           icon={<ImageUp size={14} />}
           label="ui.reference"
-          badge={capabilities.characterReferences ? sentCrefs : 0}
+          badge={capabilities.characterReferences ? estimateInput.charRefCount : 0}
           disabled={!capabilities.characterReferences}
           onClick={() => only('cref')}
         />
