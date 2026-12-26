@@ -9,6 +9,7 @@ import { useMetadataDrop } from '../../lib/use-metadata-drop'
 import { cn } from '../../lib/utils'
 import {
   DOCK_BOTTOM,
+  DOCK_RIGHT,
   DOCK_RIGHT_WIDE,
   STAGE_PADDING,
   viewerDock,
@@ -73,10 +74,13 @@ export function StudioViewer(): React.JSX.Element {
 
   // 첫 스트리밍 전에는 나올 그림의 크기로 자리를 잡아 둔다. 비교 중에는 보던 그림의 자리를 지켜 막대가 옮겨 다니지 않는다
   const ratio = (src && loadedRatio) || requestRatio
-  const dock: ViewerDock =
+  const seat: ViewerDock =
     size && ratio > 0
       ? viewerDock(size, ratio)
       : { edge: 'bottom', thickness: DOCK_BOTTOM, balance: 0 }
+  // 두 그림을 나란히 놓으면 좌우가 차므로 서 있는 막대는 아이콘 폭으로 줄인다
+  const dock: ViewerDock =
+    comparing && seat.edge === 'right' ? { ...seat, thickness: DOCK_RIGHT, balance: 0 } : seat
   const docked = live || shownFile !== null
   const density = toolbarDensity(size, dock)
   const standing = dock.edge === 'right'
