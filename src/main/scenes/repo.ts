@@ -2,6 +2,7 @@ import { activeWindow, showOpenDialog, showSaveDialog } from '../dialogs'
 import { readFileSync, unlinkSync, writeFileSync } from 'fs'
 import { extname, isAbsolute, relative } from 'path'
 import { writeZipFile } from '../zip-writer'
+import { randomSeed } from '../../shared/generation-request'
 import { planSceneReservations } from '../../shared/scene-request'
 import type { GenerationQueue } from '../queue/generation-queue'
 import type {
@@ -300,9 +301,7 @@ export function planReservedScenes({
     )
     .all() as Row[]
   const scenes = rows.map((row) => toScene({ ...row, image_count: 0 }))
-  return planSceneReservations(scenes, casts, seedLocked, () =>
-    Math.floor(Math.random() * 4294967295)
-  )
+  return planSceneReservations(scenes, casts, seedLocked, randomSeed)
 }
 
 /** No asynchronous boundary may separate the reservation snapshot and queue commit. */

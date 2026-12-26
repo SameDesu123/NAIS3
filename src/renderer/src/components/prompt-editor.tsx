@@ -11,6 +11,7 @@ import {
 } from '../lib/prompt-suggest-token'
 import { highlightRanges } from '../lib/prompt-weights'
 import { cachedTagSuggestions, rememberTagSuggestions } from '../lib/tag-suggestions'
+import { usePromptTokens } from '../lib/use-prompt-tokens'
 import { fragmentAtSelection, fragmentPaths, useFragmentsStore } from '../stores/fragments-store'
 import type { TagEntry } from '@shared/tag-search'
 
@@ -136,30 +137,11 @@ export const PromptEditor = memo(function PromptEditor({
   const ranges = useMemo(() => highlightRanges(value), [value])
 
   // 토큰 카운트 (V5=Qwen 3.5, 이전 모델=T5 — 주석·조각 전처리는 메인 IPC에서 적용)
-  const [ownTokens, setOwnTokens] = useState<number | null>(null)
   const external = tokensOverride !== undefined
-  useEffect(() => {
-    if (external) return
-    if (!tokenModel || !value.trim()) {
-      const timer = setTimeout(() => setOwnTokens(null))
-      return () => clearTimeout(timer)
-    }
-    let cancelled = false
-    const timer = setTimeout(() => {
-      void window.nais
-        .invoke('tokens:count', { texts: [value], model: tokenModel })
-        .then(({ counts }) => {
-          if (!cancelled) setOwnTokens(counts[0])
-        })
-        .catch(() => {
-          if (!cancelled) setOwnTokens(null)
-        })
-    }, 250)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [value, external, tokenModel])
+  const { positive: ownTokens } = usePromptTokens(
+    tokenModel ?? '',
+    external || !tokenModel ? [] : [value]
+  )
   const tokens = external ? tokensOverride : tokenModel && value.trim() ? ownTokens : null
 
   // 세로 스크롤바가 생기면 textarea 콘텐츠 폭이 줄어 줄바꿈이 달라진다 —

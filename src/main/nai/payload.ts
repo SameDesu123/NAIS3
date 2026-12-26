@@ -42,6 +42,7 @@ import {
   MEDIUM_EFFORT_FIXED,
   modelCapabilities
 } from '../../shared/nai-models'
+import { activeCharacters } from '../../shared/generation-request'
 import { applyAutoText } from '../../shared/nai-auto-text'
 import {
   clampReferenceStrength,
@@ -207,14 +208,13 @@ export function buildGenerateImagePayload(
     : mergeUcPreset(removeComments(req.negativePrompt), req.ucPreset)
 
   // 캐릭터 프롬프트도 주석(#) 제거 — 기본/네거만 걸러지고 캐릭터 칸은 그대로 전송되던 버그 수정
-  const activeChars = req.characterPrompts
-    .map((c) => ({
+  const activeChars = activeCharacters(
+    req.characterPrompts.map((c) => ({
       ...c,
       prompt: removeComments(c.prompt),
       negativePrompt: removeComments(c.negativePrompt)
     }))
-    .filter((c) => c.enabled && c.prompt.trim())
-    .slice(0, capabilities.maxCharacters)
+  ).slice(0, capabilities.maxCharacters)
   const useCoords = req.useCoords && activeChars.length >= 2
   // Auto Text must use the same effective positioning mode as the payload centers.
   const prompt = v5 ? applyAutoText(promptWithQuality, activeChars, useCoords) : promptWithQuality

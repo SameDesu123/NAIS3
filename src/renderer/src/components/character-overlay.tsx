@@ -12,8 +12,9 @@ import {
   Trash2,
   UserRound
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { CharacterCard } from '@shared/types'
+import { activeCharacters } from '@shared/generation-request'
 import {
   canEnableAnotherCharacter,
   isMediumEffortModel,
@@ -26,6 +27,7 @@ import { useT } from '../lib/i18n'
 import { useThumbnailPreview } from '../lib/thumbnail-preview'
 import { useListSelection } from '../lib/edit-selection'
 import { buildDisplayRows, visibleItemIds } from '../lib/folder-list'
+import { usePromptTokens } from '../lib/use-prompt-tokens'
 import {
   DEFAULT_POSITION_GUIDES,
   getPositionableCharacters,
@@ -140,7 +142,7 @@ export function CharacterOverlay(): React.JSX.Element {
     )
   }, [folders, items, searching, search])
 
-  const enabledCount = items.filter((c) => c.enabled && c.prompt.trim()).length
+  const enabledCount = activeCharacters(items).length
   const anyEnabled = items.some((c) => c.enabled)
   const positionableCharacters = useMemo(
     () => getPositionableCharacters(items, model),
@@ -187,36 +189,10 @@ export function CharacterOverlay(): React.JSX.Element {
 
   // 기본 프롬프트 + 캐릭터 프롬프트가 모델별 토큰 한도를 합산 공유 (공홈 실측)
   const basePrompt = useGenerationStore((s) => s.request.prompt)
-  const positiveTexts = useMemo(
-    () =>
-      [
-        basePrompt,
-        ...items.filter((c) => c.enabled && c.prompt.trim()).map((c) => c.prompt)
-      ].filter((t) => t.trim()),
-    [basePrompt, items]
-  )
-  const [charTokens, setCharTokens] = useState<number | null>(null)
-  useEffect(() => {
-    if (positiveTexts.length === 0) {
-      const timer = setTimeout(() => setCharTokens(null))
-      return () => clearTimeout(timer)
-    }
-    let cancelled = false
-    const timer = setTimeout(() => {
-      void window.nais
-        .invoke('tokens:count', { texts: positiveTexts, model })
-        .then(({ counts }) => {
-          if (!cancelled) setCharTokens(counts.reduce((a, b) => a + b, 0))
-        })
-        .catch(() => {
-          if (!cancelled) setCharTokens(null)
-        })
-    }, 300)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [model, positiveTexts])
+  const { positive: charTokens } = usePromptTokens(model, [
+    basePrompt,
+    ...activeCharacters(items).map((c) => c.prompt)
+  ])
 
   // 선택 모드 헤더 — 스위치/좌표 등 편집 상호작용 제거
   const renderHeaderSelection = (char: CharacterCard): React.ReactNode => {
