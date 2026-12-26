@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { CharacterCard, CharacterCardPatch, ListFolder } from '@shared/types'
+import { activeCharacters } from '@shared/generation-request'
 import { planRandomCharacterActivation } from '@shared/random-character'
 import { canonicalize, moveRow, toOrderEntries } from '../lib/folder-list'
 import { t } from '../lib/i18n'
@@ -218,7 +219,7 @@ export const useCharactersStore = create<CharactersState>((set, get) => ({
 
 /** 생성에 포함될 캐릭터 (정규 순서 = v4 use_order 순서) */
 export function enabledCharacters(): CharacterCard[] {
-  return useCharactersStore.getState().items.filter((c) => c.enabled && c.prompt.trim())
+  return activeCharacters(useCharactersStore.getState().items)
 }
 
 /** Usable characters from the most recently activated random candidate range. */

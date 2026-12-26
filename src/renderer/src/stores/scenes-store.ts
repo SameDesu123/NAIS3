@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { buildGenerationRequest } from '@shared/generation-request'
 import { applySceneRequest } from '@shared/scene-request'
 import { toast } from './toast-store'
 import { t } from '../lib/i18n'
@@ -119,33 +120,16 @@ function resolveCharacters(cast: SceneCast | null): ReturnType<typeof enabledCha
  * Reference data and wildcard expansion keep their existing generation-time behavior.
  */
 function buildCastRequest(cast: SceneCast | null): GenerationRequest {
-  const base = useGenerationStore.getState().request
-  const src = useGenerationStore.getState().source
-  // 3분할 꺼진 상태면 promptParts를 요청/메타데이터에 싣지 않는다
-  const splitEnabled = useGenerationStore.getState().promptSplitEnabled
-  const characterPrompts = resolveCharacters(cast).map((c) => ({
-    prompt: c.prompt,
-    negativePrompt: c.negativePrompt,
-    center: c.center,
-    enabled: true as const
-  }))
-  return {
-    ...base,
-    promptParts: splitEnabled ? base.promptParts : undefined,
-    width: src ? src.width : base.width,
-    height: src ? src.height : base.height,
-    characterPrompts,
+  const { request, source, promptSplitEnabled } = useGenerationStore.getState()
+  return buildGenerationRequest(request, {
+    characters: resolveCharacters(cast),
+    promptSplitEnabled,
+    source,
+    // 씬 생성은 마스크가 있어도 기본 강도가 0.7이다 (메인 생성은 인페인트 1.0)
+    defaultStrength: 0.7,
     // 출연 예약이면 바이브/캐릭레퍼도 출연 것으로 (빈 배열 = 없이 생성)
-    ...(cast ? { vibeIds: cast.vibeIds, charRefIds: cast.charRefIds } : {}),
-    source: src
-      ? {
-          imageBase64: src.imageBase64,
-          maskBase64: src.maskBase64,
-          strength: base.i2iStrength ?? 0.7,
-          noise: base.i2iNoise ?? 0
-        }
-      : undefined
-  }
+    references: cast ? { vibeIds: cast.vibeIds, charRefIds: cast.charRefIds } : undefined
+  })
 }
 
 export const useScenesStore = create<ScenesState>((set, get) => ({
