@@ -6,7 +6,8 @@ import { useGenerationStore } from '../stores/generation-store'
 import { useMetadataStore } from '../stores/metadata-store'
 import { toast } from '../stores/toast-store'
 import { cn } from '../lib/utils'
-import { isLeavingDropZone, useDragEndCleanup } from '../lib/drop-zone'
+import { useImageDropZone } from '../lib/drop-zone'
+import { readFileAsDataUrl } from '../lib/read-file'
 import { useT } from '../lib/i18n'
 import { greetingFor } from '../lib/greeting'
 import { DropOverlay } from './drop-overlay'
@@ -71,8 +72,20 @@ export function PreviewPane(): React.JSX.Element {
   const setSeedLocked = useGenerationStore((s) => s.setSeedLocked)
   const patchRequest = useGenerationStore((s) => s.patchRequest)
   const view = useGenerationStore((s) => s.view)
-  const [dragOver, setDragOver] = useState(false)
-  useDragEndCleanup(() => setDragOver(false))
+  // 히스토리 썸네일이나 외부 파일을 놓으면 그 이미지의 메타데이터를 보여 준다
+  const { dragOver, dropProps } = useImageDropZone({
+    onPath: (filePath) => void showMeta({ filePath }),
+    onFiles: ([file]) => {
+      if (!file?.type.startsWith('image/')) {
+        toast(t('ui.imageFilesOnly'), 'info')
+        return
+      }
+      readFileAsDataUrl(file).then(
+        (base64) => void showMeta({ base64 }),
+        () => toast(t('ui.fileReadFailed'), 'error')
+      )
+    }
+  })
 
   // 보고 있는 완성작의 해상도·시드 (하단 반투명 칩) — 파일이 바뀌면 메타데이터 로드
   const [info, setInfo] = useState<{ width?: number; height?: number; seed?: number } | null>(null)
@@ -105,41 +118,7 @@ export function PreviewPane(): React.JSX.Element {
         'relative flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-xl border bg-surface p-2 transition-colors',
         dragOver ? 'border-accent' : 'border-line'
       )}
-      onDragOver={(e) => {
-        // 외부 파일 또는 히스토리 썸네일(내부 드래그) 둘 다 허용
-        if (
-          e.dataTransfer.types.includes('Files') ||
-          e.dataTransfer.types.includes('nais/file-path')
-        ) {
-          e.preventDefault()
-          setDragOver(true)
-        }
-      }}
-      onDragLeave={(e) => {
-        if (isLeavingDropZone(e)) setDragOver(false)
-      }}
-      onDrop={(e) => {
-        e.preventDefault()
-        setDragOver(false)
-        // 히스토리 썸네일 드래그 → 해당 이미지 메타데이터
-        const internalPath = e.dataTransfer.getData('nais/file-path')
-        if (internalPath) {
-          void showMeta({ filePath: internalPath })
-          return
-        }
-        const file = e.dataTransfer.files?.[0]
-        if (!file?.type.startsWith('image/')) {
-          toast(t('ui.imageFilesOnly'), 'info')
-          return
-        }
-        const reader = new FileReader()
-        reader.onload = (ev) => {
-          const base64 = (ev.target?.result as string) ?? ''
-          void showMeta({ base64 })
-        }
-        reader.onerror = () => toast(t('ui.fileReadFailed'), 'error')
-        reader.readAsDataURL(file)
-      }}
+      {...dropProps}
     >
       {/* 상단 스트립을 창 드래그 영역으로 (이미지 위쪽) */}
       <div className="drag absolute inset-x-0 top-0 z-20 h-6" />

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { hasActiveSearchFilter } from '@shared/search-query'
 import { thumbnailFallback } from '../lib/constants'
 import { cn } from '../lib/utils'
+import { IMAGE_PATH_DRAG_TYPE } from '../lib/drop-zone'
 import { useT } from '../lib/i18n'
 import { KindBadge } from '../lib/kind-icon'
 import { useGenerationStore } from '../stores/generation-store'
@@ -163,7 +164,7 @@ export function HistoryPanel(): React.JSX.Element {
                         // 프리뷰로 드래그해서 메타데이터 열기
                         draggable
                         onDragStart={(e) => {
-                          e.dataTransfer.setData('nais/file-path', item.filePath)
+                          e.dataTransfer.setData(IMAGE_PATH_DRAG_TYPE, item.filePath)
                           e.dataTransfer.effectAllowed = 'copy'
                         }}
                         alt=""

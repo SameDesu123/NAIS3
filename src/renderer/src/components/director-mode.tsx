@@ -43,7 +43,8 @@ import { toast } from '../stores/toast-store'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import { isLeavingDropZone, useDragEndCleanup } from '../lib/drop-zone'
+import { useImageDropZone } from '../lib/drop-zone'
+import { readFileAsDataUrl } from '../lib/read-file'
 import { DropOverlay } from './drop-overlay'
 import { MosaicEditorPage } from './mosaic-editor'
 import { PixelateEditorPage } from './pixelate-editor'
@@ -216,8 +217,6 @@ export function DirectorMode(): React.JSX.Element {
   const source = stack.length > 0 ? stack[stack.length - 1] : null
   const isResult = stack.length > 1 // 툴이 한 번 이상 적용된 상태
   const fileRef = useRef<HTMLInputElement>(null)
-  const [dragOver, setDragOver] = useState(false)
-  useDragEndCleanup(() => setDragOver(false))
 
   // 예상 Anlas — 업스케일과 augment-image 디렉터 툴은 서로 다른 공식 계산식을 쓴다.
   const tier = useGenerationStore((s) => s.subscriptionTier)
@@ -368,14 +367,20 @@ export function DirectorMode(): React.JSX.Element {
   const selectedTool = TOOLS.find((tool) => tool.id === selected) ?? null
 
   function loadFile(file: File): void {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const result = e.target?.result as string
-      setSource(stripDataUrl(result))
-    }
-    reader.onerror = () => toast(t('ui.fileReadFailed'), 'error')
-    reader.readAsDataURL(file)
+    readFileAsDataUrl(file).then(
+      (dataUrl) => setSource(stripDataUrl(dataUrl)),
+      () => toast(t('ui.fileReadFailed'), 'error')
+    )
   }
+
+  const { dragOver, dropProps } = useImageDropZone({
+    disabled: !!inpaint,
+    onPath: (filePath) => void openInDirector(filePath),
+    onFiles: ([file]) => {
+      if (file?.type.startsWith('image/')) loadFile(file)
+      else if (file) toast(t('ui.imageFilesOnly'), 'info')
+    }
+  })
 
   const shown = source ? `data:image/png;base64,${source}` : null
 
@@ -387,33 +392,7 @@ export function DirectorMode(): React.JSX.Element {
           'relative flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-xl border bg-surface',
           dragOver && !inpaint ? 'border-accent' : 'border-line'
         )}
-        onDragOver={(e) => {
-          if (inpaint) return
-          // 외부 파일 또는 히스토리 썸네일(내부 드래그) 둘 다 허용
-          if (
-            e.dataTransfer.types.includes('Files') ||
-            e.dataTransfer.types.includes('nais/file-path')
-          ) {
-            e.preventDefault()
-            setDragOver(true)
-          }
-        }}
-        onDragLeave={(e) => {
-          if (isLeavingDropZone(e)) setDragOver(false)
-        }}
-        onDrop={(e) => {
-          e.preventDefault()
-          setDragOver(false)
-          if (inpaint) return
-          const internalPath = e.dataTransfer.getData('nais/file-path')
-          if (internalPath) {
-            void openInDirector(internalPath)
-            return
-          }
-          const file = e.dataTransfer.files?.[0]
-          if (file?.type.startsWith('image/')) loadFile(file)
-          else if (file) toast(t('ui.imageFilesOnly'), 'info')
-        }}
+        {...dropProps}
       >
         {inpaint ? (
           <MaskWorkspace

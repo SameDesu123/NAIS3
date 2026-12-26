@@ -7,7 +7,7 @@ import {
   SlidersHorizontal,
   Trash2
 } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { modelCapabilities } from '@shared/nai-models'
 import {
   baseReferenceType,
@@ -27,7 +27,7 @@ import { useT } from '../lib/i18n'
 import { useThumbnailPreview } from '../lib/thumbnail-preview'
 import { useListSelection } from '../lib/edit-selection'
 import { buildDisplayRows, visibleItemIds } from '../lib/folder-list'
-import { isLeavingDropZone, useDragEndCleanup } from '../lib/drop-zone'
+import { useImageDropZone } from '../lib/drop-zone'
 import { REFERENCE_TYPE_LABELS, refsStoreFor } from '../stores/refs-store'
 import { askText } from '../stores/dialog-store'
 import { DropOverlay } from './drop-overlay'
@@ -75,18 +75,11 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const { preview, showPreview, hidePreview } = useThumbnailPreview()
 
-  // 이미지 드롭 — 외부 파일 또는 히스토리·씬 썸네일(내부 드래그 nais/file-path)
-  const [dragOver, setDragOver] = useState(false)
-  useDragEndCleanup(useCallback(() => setDragOver(false), []))
-  const acceptsDrag = (e: React.DragEvent): boolean =>
-    e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('nais/file-path')
-  const onDrop = (e: React.DragEvent): void => {
-    e.preventDefault()
-    setDragOver(false)
-    const internalPath = e.dataTransfer.getData('nais/file-path')
-    if (internalPath) void addFrom({ filePaths: [internalPath] })
-    else void addFrom({ files: [...(e.dataTransfer.files ?? [])] })
-  }
+  const { dragOver, dropProps } = useImageDropZone({
+    dropEffect: 'copy',
+    onPath: (filePath) => void addFrom({ filePaths: [filePath] }),
+    onFiles: (files) => void addFrom({ files })
+  })
 
   // 편집 모드 — 다중 선택 (일반 클릭=교체, Ctrl=토글, Shift=구간, Ctrl+A=전체)
   const [editMode, setEditMode] = useState(false)
@@ -245,19 +238,7 @@ export function RefOverlay({ kind }: { kind: 'vibe' | 'charref' }): React.JSX.El
   }
 
   return (
-    <div
-      className="relative flex h-full flex-col gap-2"
-      onDragOver={(e) => {
-        if (!acceptsDrag(e)) return
-        e.preventDefault()
-        e.dataTransfer.dropEffect = 'copy'
-        setDragOver(true)
-      }}
-      onDragLeave={(e) => {
-        if (isLeavingDropZone(e)) setDragOver(false)
-      }}
-      onDrop={onDrop}
-    >
+    <div className="relative flex h-full flex-col gap-2" {...dropProps}>
       <div className="flex items-center gap-2">
         <OverlayCloseButton onClose={() => setOverlayOpen(false)} />
         <span className="min-w-0 truncate text-[13px] font-medium">

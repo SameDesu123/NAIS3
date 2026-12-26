@@ -33,7 +33,8 @@ import { askConfirm, askText } from '../stores/dialog-store'
 import { useGenerationStore } from '../stores/generation-store'
 import { useLibraryStore } from '../stores/library-store'
 import { toast } from '../stores/toast-store'
-import { isLeavingDropZone, useDragEndCleanup } from '../lib/drop-zone'
+import { useImageDropZone } from '../lib/drop-zone'
+import { readNamedImage } from '../lib/read-file'
 import { CardGridControls } from './card-grid-controls'
 import { DropOverlay } from './drop-overlay'
 import { ImageContextMenu } from './image-context-menu'
@@ -104,8 +105,6 @@ export function LibraryMode(): React.JSX.Element {
   const searchPanelId = useId()
   const [searchOpen, setSearchOpen] = useState(false)
 
-  const [dragOver, setDragOver] = useState(false)
-  useDragEndCleanup(() => setDragOver(false))
   const [lightboxPath, setLightboxPath] = useState<string | null>(null)
   const lightboxIdx = lightboxPath ? images.findIndex((i) => i.filePath === lightboxPath) : -1
   // 보던 이미지가 목록에서 빠지면(삭제·새로고침) 닫힌 상태로 정리 — 나중에 다시 로드돼도 저절로 열리지 않게
@@ -201,41 +200,22 @@ export function LibraryMode(): React.JSX.Element {
       void remove(ids)
   }
 
-  async function onDrop(e: React.DragEvent): Promise<void> {
-    e.preventDefault()
-    setDragOver(false)
-    // 히스토리 썸네일 등 내부 드래그
-    const internalPath = e.dataTransfer.getData('nais/file-path')
-    if (internalPath) {
-      void importPaths([internalPath])
-      return
-    }
-    // 외부 파일 — base64로 읽어 메인에 전달 (preview-pane과 동일 방식)
-    const allFiles = [...(e.dataTransfer.files ?? [])]
+  // 외부 파일은 base64로 읽어 메인에 전달
+  async function importFiles(allFiles: File[]): Promise<void> {
     const files = allFiles.filter((f) => f.type.startsWith('image/'))
     if (files.length === 0) {
       if (allFiles.length > 0) toast(t('ui.imageFilesOnly'), 'info')
       return
     }
-    const read = (f: File): Promise<{ name: string; base64: string }> =>
-      new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = (ev) =>
-          resolve({ name: f.name, base64: (ev.target?.result as string) ?? '' })
-        reader.onerror = () => reject(reader.error ?? new Error('read error'))
-        reader.onabort = () => reject(new Error('read aborted'))
-        reader.readAsDataURL(f)
-      })
-    const results = await Promise.allSettled(files.map(read))
-    const ok = results
-      .filter(
-        (r): r is PromiseFulfilledResult<{ name: string; base64: string }> =>
-          r.status === 'fulfilled'
-      )
-      .map((r) => r.value)
+    const results = await Promise.allSettled(files.map(readNamedImage))
+    const ok = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
     if (ok.length < files.length) toast(t('ui.fileReadFailed'), 'error')
     if (ok.length > 0) void importBase64(ok)
   }
+  const { dragOver, dropProps } = useImageDropZone({
+    onPath: (filePath) => void importPaths([filePath]),
+    onFiles: (files) => void importFiles(files)
+  })
 
   const empty =
     loaded && !loading && !filtered && images.length === 0 && stacks.length === 0 && !currentStack
@@ -248,19 +228,7 @@ export function LibraryMode(): React.JSX.Element {
         'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-surface transition-colors',
         dragOver ? 'border-accent' : 'border-line'
       )}
-      onDragOver={(e) => {
-        if (
-          e.dataTransfer.types.includes('Files') ||
-          e.dataTransfer.types.includes('nais/file-path')
-        ) {
-          e.preventDefault()
-          setDragOver(true)
-        }
-      }}
-      onDragLeave={(e) => {
-        if (isLeavingDropZone(e)) setDragOver(false)
-      }}
-      onDrop={(e) => void onDrop(e)}
+      {...dropProps}
     >
       {/* 툴바 */}
       <div className="flex items-center gap-1.5 border-b border-line px-3 py-2">

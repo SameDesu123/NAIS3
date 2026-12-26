@@ -4,6 +4,7 @@ import type { BaseReferenceType } from '@shared/precise-reference'
 import type { CharRefItem, ListFolder, VibeItem } from '@shared/types'
 import { canonicalize, moveRow, toOrderEntries } from '../lib/folder-list'
 import { t } from '../lib/i18n'
+import { readNamedImage } from '../lib/read-file'
 import { toast } from './toast-store'
 
 /**
@@ -101,7 +102,7 @@ function makeRefsStore<T extends { id: number; folderId: number | null }>(ns: st
       let count = 0
       let failed = total
       try {
-        const images = await Promise.all(files.map(readImageFile))
+        const images = await Promise.all(files.map(readNamedImage))
         const result = await window.nais.invoke(ch.addFrom, { folderId, filePaths, images })
         count = result.count
         failed = result.failed
@@ -181,15 +182,6 @@ function makeRefsStore<T extends { id: number; folderId: number | null }>(ns: st
 export interface RefImageSource {
   filePaths?: string[]
   files?: File[]
-}
-
-function readImageFile(file: File): Promise<{ name: string; base64: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve({ name: file.name, base64: String(reader.result ?? '') })
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(file)
-  })
 }
 
 export const useVibesStore = makeRefsStore<VibeItem>('vibes')

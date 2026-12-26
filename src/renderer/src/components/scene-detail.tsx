@@ -15,6 +15,7 @@ import { Lightbox } from './lightbox'
 import { PromptEditor } from './prompt-editor'
 import { ReserveCount } from './reserve-count'
 import { Button } from './ui/button'
+import { IMAGE_PATH_DRAG_TYPE } from '../lib/drop-zone'
 import { useT } from '../lib/i18n'
 import { hasOpenModal } from '../lib/modal-guard'
 
@@ -395,7 +396,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
                     // 라이브러리/프리뷰로 드래그해서 추가 (히스토리 썸네일과 동일)
                     draggable
                     onDragStart={(e) => {
-                      e.dataTransfer.setData('nais/file-path', img.filePath)
+                      e.dataTransfer.setData(IMAGE_PATH_DRAG_TYPE, img.filePath)
                       e.dataTransfer.effectAllowed = 'copy'
                     }}
                     onClick={() => setLightboxPath(img.filePath)}

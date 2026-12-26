@@ -17,6 +17,7 @@ import { freeBgRemovalFailureMessage } from '@shared/free-bg-removal'
 import { FinishedQueueLog, queueItemSnapshot } from '@shared/queue-status'
 import { emptyWorkspaceCounts } from '@shared/workspace-counts'
 import { isLang, translate, type Lang } from '@shared/i18n'
+import { readFileAsDataUrl } from '../lib/read-file'
 import {
   browserFragmentSource,
   exportBrowserWorkspace,
@@ -139,12 +140,7 @@ async function pickFiles(accept: string, multiple = false): Promise<File[]> {
 }
 
 async function fileBase64(file: File): Promise<string> {
-  const url = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error ?? new Error('File read failed'))
-    reader.readAsDataURL(file)
-  })
+  const url = await readFileAsDataUrl(file)
   return url.slice(url.indexOf(',') + 1)
 }
 
