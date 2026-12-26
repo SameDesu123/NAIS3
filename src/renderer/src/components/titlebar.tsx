@@ -12,6 +12,7 @@ import {
   X
 } from 'lucide-react'
 import { motion } from 'motion/react'
+import { isMac } from '../lib/platform'
 import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
 import { useGenerationStore } from '../stores/generation-store'
@@ -30,8 +31,6 @@ import { sentReferenceCount } from '@shared/precise-reference'
 import { snapNaiResolution } from '@shared/nai-resolution'
 import { PageNav } from './page-nav'
 import { ThemeToggle } from './theme-toggle'
-
-const isMac = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac')
 
 function ctrl(action: 'minimize' | 'maximize' | 'close'): void {
   void window.nais.invoke('window:control', { action })

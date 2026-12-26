@@ -13,10 +13,7 @@ import {
   MoreVertical,
   Pencil,
   Plus,
-  RectangleHorizontal,
-  RectangleVertical,
   SlidersHorizontal,
-  Square,
   Trash2,
   UserRound,
   UsersRound
@@ -33,8 +30,9 @@ import {
 } from '@dnd-kit/core'
 import { arrayMove, rectSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { AnimatePresence, motion } from 'motion/react'
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Scene, SceneCast } from '@shared/types'
+import { CARD_ASPECT, sortableStyle } from '../lib/card-grid'
 import { RESOLUTIONS, imageUrl, thumbnailFallback } from '../lib/constants'
 import { useT } from '../lib/i18n'
 import { useGenerationStore } from '../stores/generation-store'
@@ -43,6 +41,7 @@ import { useResolutionsStore } from '../stores/resolutions-store'
 import { askConfirm, askText } from '../stores/dialog-store'
 import { toast } from '../stores/toast-store'
 import { cn } from '../lib/utils'
+import { CardGridControls } from './card-grid-controls'
 import { ReserveCount } from './reserve-count'
 import { SceneCastDialog } from './scene-cast-dialog'
 import { SceneDetail } from './scene-detail'
@@ -55,9 +54,9 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger
 } from './ui/context-menu'
+import { IconButton } from './ui/icon-button'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 export function SceneMode(): React.JSX.Element {
   const scenes = useScenesStore((s) => s.scenes)
@@ -315,38 +314,6 @@ function CastSelector(): React.JSX.Element {
   )
 }
 
-/** 아이콘 버튼 + 툴팁 */
-function IconBtn({
-  icon,
-  tip,
-  active,
-  onClick
-}: {
-  icon: React.ReactNode
-  tip: string
-  active?: boolean
-  onClick: () => void
-}): React.JSX.Element {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          onClick={onClick}
-          aria-label={tip}
-          aria-pressed={active === undefined ? undefined : active}
-          className={cn(
-            'grid size-8 place-items-center rounded-md transition-colors',
-            active ? 'bg-accent text-on-accent' : 'text-muted hover:bg-surface-2 hover:text-ink'
-          )}
-        >
-          {icon}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent>{tip}</TooltipContent>
-    </Tooltip>
-  )
-}
-
 // 씬 그리드 스크롤 위치 — 다른 페이지/씬 상세를 다녀와도 위치 복원 (언마운트돼도 유지)
 let savedGridScroll = 0
 
@@ -451,14 +418,14 @@ function SceneGrid(): React.JSX.Element {
         <PresetDropdown />
         <CastSelector />
         <div className="mx-1 h-5 w-px bg-line" />
-        <IconBtn icon={<FileDown size={16} />} tip={t('ui.exportJson')} onClick={exportJson} />
-        <IconBtn icon={<FileUp size={16} />} tip={t('ui.importJson')} onClick={importJson} />
-        <IconBtn
+        <IconButton icon={<FileDown size={16} />} tip={t('ui.exportJson')} onClick={exportJson} />
+        <IconButton icon={<FileUp size={16} />} tip={t('ui.importJson')} onClick={importJson} />
+        <IconButton
           icon={<FolderArchive size={16} />}
           tip={t('ui.exportZip')}
           onClick={() => void exportZip()}
         />
-        <IconBtn
+        <IconButton
           icon={<Pencil size={16} />}
           tip={t('ui.editMode')}
           active={editMode}
@@ -467,12 +434,12 @@ function SceneGrid(): React.JSX.Element {
 
         <div className="flex-1" />
 
-        <IconBtn
+        <IconButton
           icon={<CalendarPlus size={16} />}
           tip={t('ui.queue1ForAll')}
           onClick={() => void adjustReserveAll(1)}
         />
-        <IconBtn
+        <IconButton
           icon={<CalendarX size={16} />}
           tip={t('ui.cancelAllQueued')}
           onClick={async () => {
@@ -487,55 +454,12 @@ function SceneGrid(): React.JSX.Element {
           }}
         />
         <div className="mx-1 h-5 w-px bg-line" />
-        {/* 카드 비율: 세로/가로/정사각 (해상도와 무관하게 고정) */}
-        <IconBtn
-          icon={
-            cardOrientation === 'portrait' ? (
-              <RectangleVertical size={16} />
-            ) : cardOrientation === 'landscape' ? (
-              <RectangleHorizontal size={16} />
-            ) : (
-              <Square size={16} />
-            )
-          }
-          tip={
-            cardOrientation === 'portrait'
-              ? t('ui.portraitCardsClickLandscape')
-              : cardOrientation === 'landscape'
-                ? t('ui.landscapeCardsClickSquare')
-                : t('ui.squareCardsClickPortrait')
-          }
-          onClick={() =>
-            setCardOrientation(
-              cardOrientation === 'portrait'
-                ? 'landscape'
-                : cardOrientation === 'landscape'
-                  ? 'square'
-                  : 'portrait'
-            )
-          }
+        <CardGridControls
+          orientation={cardOrientation}
+          onOrientationChange={setCardOrientation}
+          columns={columns}
+          onColumnsChange={setColumns}
         />
-        {/* 열 수 (2~5) */}
-        <div
-          role="group"
-          aria-label={t('ui.cardColumns')}
-          className="flex items-center gap-0.5 rounded-md bg-surface-2 p-0.5"
-        >
-          {[2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              onClick={() => setColumns(n)}
-              aria-label={t('ui.columnCount', n)}
-              aria-pressed={columns === n}
-              className={cn(
-                'grid h-6 w-6 place-items-center rounded text-[12px] font-medium transition-colors',
-                columns === n ? 'bg-paper text-ink shadow-sm' : 'text-muted hover:text-ink'
-              )}
-            >
-              {n}
-            </button>
-          ))}
-        </div>
       </div>
 
       <AnimatePresence initial={false}>
@@ -818,19 +742,6 @@ function BulkBar(): React.JSX.Element {
   )
 }
 
-// 카드 비율은 해상도와 무관하게 고정 (혼합 해상도에서도 레이아웃 균일)
-const CARD_ASPECT = { portrait: '832 / 1216', landscape: '1216 / 832', square: '1 / 1' } as const
-
-function dndStyle(sortable: ReturnType<typeof useSortable>): CSSProperties {
-  const t = sortable.transform
-  return {
-    // 드래그되는 원본은 숨긴다 — 실제 이동은 DragOverlay 클론이 담당 (프레임 저하 방지)
-    transform: t ? `translate3d(${Math.round(t.x)}px, ${Math.round(t.y)}px, 0)` : undefined,
-    transition: sortable.transition,
-    opacity: sortable.isDragging ? 0 : undefined
-  }
-}
-
 /**
  * 예약 배지 목록 — 사이드바('') 예약은 빨강(color: null → bg-danger), 출연 예약은 출연 고유색.
  * 삭제된 출연의 잔여 예약은 회색으로 표시해 정리할 수 있게 한다.
@@ -936,7 +847,11 @@ const SceneCard = memo(function SceneCard({
             editMode && checked ? 'border-accent ring-2 ring-accent/40' : 'border-line',
             sortable.isDragging && 'shadow-xl'
           )}
-          style={{ aspectRatio: CARD_ASPECT[cardOrientation], ...dndStyle(sortable) }}
+          style={{
+            aspectRatio: CARD_ASPECT[cardOrientation],
+            // 드래그되는 원본은 숨긴다 — 실제 이동은 DragOverlay 클론이 담당 (프레임 저하 방지)
+            ...sortableStyle(sortable, { draggingOpacity: 0 })
+          }}
           onClick={(e) =>
             editMode
               ? e.shiftKey

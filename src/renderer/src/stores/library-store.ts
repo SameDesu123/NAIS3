@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { hasActiveSearchFilter } from '@shared/search-query'
 import type { ImageSearchFilter, LibraryImage, LibraryStack } from '@shared/types'
+import type { CardOrientation } from '../lib/card-grid'
 import { t } from '../lib/i18n'
 import { toast } from './toast-store'
 
@@ -23,7 +24,7 @@ interface LibraryState {
   /** null = 루트, 값 = 열려 있는 스택 */
   currentStack: LibraryStack | null
   columns: number // 2~5
-  cardOrientation: 'portrait' | 'landscape' | 'square' // 카드 비율 고정 (씬 모드와 동일)
+  cardOrientation: CardOrientation // 카드 비율 고정 (씬 모드와 동일)
   editMode: boolean
   selection: Set<number>
 
@@ -32,7 +33,7 @@ interface LibraryState {
   setSearchAllStacks: (value: boolean) => void
   openStack: (stack: LibraryStack | null) => void
   setColumns: (n: number) => void
-  setCardOrientation: (o: 'portrait' | 'landscape' | 'square') => void
+  setCardOrientation: (o: CardOrientation) => void
   setEditMode: (v: boolean) => void
   toggleSelected: (id: number) => void
   /** 쉬프트 클릭 — 마지막 클릭 이미지와 이 이미지 사이(양끝 포함)를 모두 선택 */
@@ -74,9 +75,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   searchAllStacks: localStorage.getItem('library_search_all_stacks') === '1',
   currentStack: null,
   columns: Number(localStorage.getItem('library_columns')) || 4,
-  cardOrientation:
-    (localStorage.getItem('library_orientation') as 'portrait' | 'landscape' | 'square') ||
-    'square',
+  cardOrientation: (localStorage.getItem('library_orientation') as CardOrientation) || 'square',
   editMode: false,
   selection: new Set(),
 

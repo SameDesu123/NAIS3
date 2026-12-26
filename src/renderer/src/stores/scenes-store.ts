@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { applySceneRequest } from '@shared/scene-request'
 import { toast } from './toast-store'
+import type { CardOrientation } from '../lib/card-grid'
 import { t } from '../lib/i18n'
 import { recordNav } from '../lib/nav-history'
 import type { GenerationRequest, Scene, SceneCast, SceneImage, ScenePreset } from '@shared/types'
@@ -23,7 +24,7 @@ interface ScenesState {
   editMode: boolean
   selection: Set<number> // 편집 모드 체크된 씬들
   columns: number // 2~5
-  cardOrientation: 'portrait' | 'landscape' | 'square' // 카드 비율 고정 (해상도 무관)
+  cardOrientation: CardOrientation // 카드 비율 고정 (해상도 무관)
 
   // 상세 이미지 (페이지네이션)
   images: SceneImage[]
@@ -45,7 +46,7 @@ interface ScenesState {
   select: (id: number | null) => void
   setEditMode: (v: boolean) => void
   setColumns: (n: number) => void
-  setCardOrientation: (o: 'portrait' | 'landscape' | 'square') => void
+  setCardOrientation: (o: CardOrientation) => void
   toggleSelected: (id: number) => void
   /** 쉬프트 클릭 — 마지막 클릭 씬과 이 씬 사이(양끝 포함)를 모두 선택 */
   rangeSelect: (id: number) => void
@@ -156,9 +157,7 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
   editMode: false,
   selection: new Set(),
   columns: Number(localStorage.getItem('scene_columns')) || 3,
-  cardOrientation:
-    (localStorage.getItem('scene_orientation') as 'portrait' | 'landscape' | 'square') ||
-    'portrait',
+  cardOrientation: (localStorage.getItem('scene_orientation') as CardOrientation) || 'portrait',
   images: [],
   imagesTotal: 0,
   imagesLoading: false,

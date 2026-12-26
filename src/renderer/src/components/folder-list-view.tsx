@@ -16,7 +16,8 @@ import {
 } from '@dnd-kit/sortable'
 import { ChevronDown, ChevronRight, Palette, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { memo, useRef, useState, type CSSProperties } from 'react'
+import { memo, useRef, useState } from 'react'
+import { sortableStyle } from '../lib/card-grid'
 import { FOLDER_COLORS, type ListFolder } from '@shared/types'
 import { useT } from '../lib/i18n'
 import { cn } from '../lib/utils'
@@ -49,19 +50,6 @@ export interface FolderActions {
   addItem: (folderId: number) => void
 }
 
-/** dnd 변환. 리스트 모드는 y만(찌부 방지), 그리드 모드는 x·y 모두 */
-function dndStyle(sortable: ReturnType<typeof useSortable>, grid: boolean): CSSProperties {
-  const t = sortable.transform
-  return {
-    transform: t
-      ? grid
-        ? `translate3d(${Math.round(t.x)}px, ${Math.round(t.y)}px, 0)`
-        : `translate3d(0, ${Math.round(t.y)}px, 0)`
-      : undefined,
-    transition: sortable.transition
-  }
-}
-
 // dnd-kit supplies callback refs and render-time state through useSortable.
 // react-hooks/refs currently treats that entire return object as a ref.
 /* eslint-disable react-hooks/refs */
@@ -79,7 +67,7 @@ function GridItem({
   return (
     <div
       ref={sortable.setNodeRef}
-      style={dndStyle(sortable, true)}
+      style={sortableStyle(sortable)}
       className={cn('touch-none', sortable.isDragging && 'z-20 opacity-70')}
       {...(disabled ? {} : sortable.attributes)}
       {...(disabled ? {} : sortable.listeners)}
@@ -122,7 +110,7 @@ function FolderRowInner({
       <ContextMenuTrigger asChild>
         <div
           ref={sortable.setNodeRef}
-          style={{ ...dndStyle(sortable, false), ...tintStyle }}
+          style={{ ...sortableStyle(sortable, { axis: 'y' }), ...tintStyle }}
           className={cn(
             'group flex h-10 items-center gap-1.5 rounded-lg px-1.5',
             !folder.color && 'bg-surface-2',
@@ -296,7 +284,7 @@ function DividerRow(): React.JSX.Element {
   return (
     <div
       ref={sortable.setNodeRef}
-      style={dndStyle(sortable, false)}
+      style={sortableStyle(sortable, { axis: 'y' })}
       className="flex items-center gap-2 py-0.5"
     >
       <div className="h-px flex-1 bg-line" />
@@ -325,7 +313,7 @@ function ItemRow({
       animate={{ height: 'auto', opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
       transition={{ duration: 0.16, ease: EASE }}
-      style={dndStyle(sortable, false)}
+      style={sortableStyle(sortable, { axis: 'y' })}
       className={cn(
         'overflow-hidden',
         indent && 'ml-5',

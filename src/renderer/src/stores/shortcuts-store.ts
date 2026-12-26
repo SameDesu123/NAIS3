@@ -3,6 +3,7 @@ import type { MessageId } from '@shared/i18n'
 import { modelCapabilities } from '@shared/nai-models'
 import { t } from '../lib/i18n'
 import { PARAMS_MODAL, hasOpenModal } from '../lib/modal-guard'
+import { isMac } from '../lib/platform'
 import { useCharactersStore } from './characters-store'
 import { useFragmentsStore } from './fragments-store'
 import { useGenerationStore } from './generation-store'
@@ -58,8 +59,6 @@ const DEFAULTS: Record<ShortcutAction, string> = {
   openParams: 'Mod+P',
   resetFragmentCounters: 'Mod+Shift+R'
 }
-
-const isMac = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac')
 
 const IGNORED_KEYS = new Set([
   'Meta',
