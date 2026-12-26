@@ -1,12 +1,11 @@
 import { create } from 'zustand'
-import type { Fragment, ListFolder } from '@shared/types'
+import type { Fragment } from '@shared/types'
 import { normalizeFragmentPath } from '@shared/fragment-path'
-import { canonicalize, moveRow, toOrderEntries } from '../lib/folder-list'
+import { canonicalize } from '../lib/folder-list'
+import { createFolderActions, type FolderListState } from '../lib/folder-list-actions'
 import { t } from '../lib/i18n'
 
-interface FragmentsState {
-  folders: ListFolder[]
-  items: Fragment[]
+interface FragmentsState extends FolderListState<Fragment> {
   /** Generation resolves duplicate normalized paths in database order, not folder display order. */
   referenceOrder: number[]
   loaded: boolean
@@ -20,12 +19,6 @@ interface FragmentsState {
   create: (folderId: number | null) => Promise<number>
   update: (id: number, patch: { name?: string; content?: string }) => void
   remove: (id: number) => void
-  createFolder: (name: string) => Promise<void>
-  renameFolder: (id: number, name: string) => void
-  toggleCollapse: (id: number) => void
-  setFolderColor: (id: number, color: string | null) => void
-  removeFolder: (id: number) => void
-  move: (activeKey: string, overKey: string) => void
   importTxt: () => Promise<number>
   exportTxt: (id: number) => Promise<void>
   exportAll: () => Promise<number>
@@ -40,6 +33,9 @@ export const useFragmentsStore = create<FragmentsState>((set, get) => ({
   referenceOrder: [],
   loaded: false,
   overlayOpen: false,
+  ...createFolderActions<Fragment>('frags', set, get, (order) => ({
+    referenceOrder: order.filter((entry) => entry.type === 'char').map((entry) => entry.id)
+  })),
   setOverlayOpen: (overlayOpen) => set({ overlayOpen }),
   editingId: null,
   editorTrigger: null,
@@ -81,49 +77,6 @@ export const useFragmentsStore = create<FragmentsState>((set, get) => ({
       editorTrigger: get().editingId === id ? null : get().editorTrigger
     })
     void window.nais.invoke('frags:delete', { id })
-  },
-
-  createFolder: async (name) => {
-    const { id } = await window.nais.invoke('frags:folderCreate', { name })
-    set({ folders: [...get().folders, { id, name, collapsed: false, color: null }] })
-  },
-
-  renameFolder: (id, name) => {
-    set({ folders: get().folders.map((f) => (f.id === id ? { ...f, name } : f)) })
-    void window.nais.invoke('frags:folderRename', { id, name })
-  },
-
-  toggleCollapse: (id) => {
-    const folder = get().folders.find((f) => f.id === id)
-    if (!folder) return
-    set({
-      folders: get().folders.map((f) => (f.id === id ? { ...f, collapsed: !f.collapsed } : f))
-    })
-    void window.nais.invoke('frags:folderCollapse', { id, collapsed: !folder.collapsed })
-  },
-
-  setFolderColor: (id, color) => {
-    set({ folders: get().folders.map((f) => (f.id === id ? { ...f, color } : f)) })
-    void window.nais.invoke('frags:folderColor', { id, color })
-  },
-
-  removeFolder: (id) => {
-    const { folders, items } = get()
-    const nextItems = items.map((c) => (c.folderId === id ? { ...c, folderId: null } : c))
-    const nextFolders = folders.filter((f) => f.id !== id)
-    set({ folders: nextFolders, items: canonicalize(nextFolders, nextItems) })
-    void window.nais.invoke('frags:folderDelete', { id })
-  },
-
-  move: (activeKey, overKey) => {
-    const { folders, items } = get()
-    const next = moveRow(folders, items, activeKey, overKey)
-    const order = toOrderEntries(next.folders, next.items)
-    set({
-      ...next,
-      referenceOrder: order.filter((entry) => entry.type === 'char').map((entry) => entry.id)
-    })
-    void window.nais.invoke('frags:reorder', { order })
   },
 
   importTxt: async () => {
