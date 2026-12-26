@@ -38,6 +38,7 @@ import type { Scene, SceneCast } from '@shared/types'
 import { RESOLUTIONS, imageUrl, thumbnailFallback } from '../lib/constants'
 import { useT } from '../lib/i18n'
 import { useGenerationStore } from '../stores/generation-store'
+import { useLayoutStore } from '../stores/layout-store'
 import { loadCasts, useScenesStore } from '../stores/scenes-store'
 import { useResolutionsStore } from '../stores/resolutions-store'
 import { askConfirm, askText } from '../stores/dialog-store'
@@ -56,6 +57,7 @@ import {
   ContextMenuTrigger
 } from './ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+import { Segmented } from './ui/segmented'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
@@ -357,6 +359,7 @@ function SceneGrid(): React.JSX.Element {
   const editMode = useScenesStore((s) => s.editMode)
   const setEditMode = useScenesStore((s) => s.setEditMode)
   const columns = useScenesStore((s) => s.columns)
+  const studio = useLayoutStore((s) => s.uiLayout === 'studio')
   const setColumns = useScenesStore((s) => s.setColumns)
   const cardOrientation = useScenesStore((s) => s.cardOrientation)
   const setCardOrientation = useScenesStore((s) => s.setCardOrientation)
@@ -517,26 +520,40 @@ function SceneGrid(): React.JSX.Element {
             }
           />
           {/* 열 수 (2~5) */}
-          <div
-            role="group"
-            aria-label={t('ui.cardColumns')}
-            className="flex items-center gap-0.5 rounded-md bg-surface-2 p-0.5"
-          >
-            {[2, 3, 4, 5].map((n) => (
-              <button
-                key={n}
-                onClick={() => setColumns(n)}
-                aria-label={t('ui.columnCount', n)}
-                aria-pressed={columns === n}
-                className={cn(
-                  'grid h-6 w-6 place-items-center rounded text-[12px] font-medium transition-colors',
-                  columns === n ? 'bg-paper text-ink shadow-sm' : 'text-muted hover:text-ink'
-                )}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
+          {studio ? (
+            <Segmented
+              value={String(columns)}
+              options={['2', '3', '4', '5'].map((n) => ({
+                value: n,
+                label: n,
+                name: t('ui.columnCount', n)
+              }))}
+              onChange={(n) => setColumns(Number(n))}
+              label={t('ui.cardColumns')}
+              itemClassName="w-7"
+            />
+          ) : (
+            <div
+              role="group"
+              aria-label={t('ui.cardColumns')}
+              className="flex items-center gap-0.5 rounded-md bg-surface-2 p-0.5"
+            >
+              {[2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  onClick={() => setColumns(n)}
+                  aria-label={t('ui.columnCount', n)}
+                  aria-pressed={columns === n}
+                  className={cn(
+                    'grid h-6 w-6 place-items-center rounded text-[12px] font-medium transition-colors',
+                    columns === n ? 'bg-paper text-ink shadow-sm' : 'text-muted hover:text-ink'
+                  )}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

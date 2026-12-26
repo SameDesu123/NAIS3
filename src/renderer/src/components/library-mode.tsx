@@ -33,6 +33,7 @@ import { useT } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { askConfirm, askText } from '../stores/dialog-store'
 import { useGenerationStore } from '../stores/generation-store'
+import { useLayoutStore } from '../stores/layout-store'
 import { useLibraryStore } from '../stores/library-store'
 import { toast } from '../stores/toast-store'
 import { isLeavingDropZone, useDragEndCleanup } from '../lib/drop-zone'
@@ -41,6 +42,7 @@ import { ImageContextMenu } from './image-context-menu'
 import { ImageSearchCount, ImageSearchPanel, ImageSearchPill } from './image-filter-bar'
 import { Lightbox } from './lightbox'
 import { Button } from './ui/button'
+import { Segmented } from './ui/segmented'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -79,6 +81,7 @@ export function LibraryMode(): React.JSX.Element {
   const loading = useLibraryStore((s) => s.loading)
   const loaded = useLibraryStore((s) => s.loaded)
   const currentStack = useLibraryStore((s) => s.currentStack)
+  const studio = useLayoutStore((s) => s.uiLayout === 'studio')
   const columns = useLibraryStore((s) => s.columns)
   const cardOrientation = useLibraryStore((s) => s.cardOrientation)
   const setCardOrientation = useLibraryStore((s) => s.setCardOrientation)
@@ -349,26 +352,40 @@ export function LibraryMode(): React.JSX.Element {
           }
         />
         {/* 열 수 (2~5) */}
-        <div
-          role="group"
-          aria-label={t('ui.cardColumns')}
-          className="flex items-center gap-0.5 rounded-md bg-surface-2 p-0.5"
-        >
-          {[2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              onClick={() => setColumns(n)}
-              aria-label={t('ui.columnCount', n)}
-              aria-pressed={columns === n}
-              className={cn(
-                'grid size-6 place-items-center rounded text-[11.5px] font-medium transition-colors',
-                columns === n ? 'bg-paper text-ink shadow-sm' : 'text-faint hover:text-ink'
-              )}
-            >
-              {n}
-            </button>
-          ))}
-        </div>
+        {studio ? (
+          <Segmented
+            value={String(columns)}
+            options={['2', '3', '4', '5'].map((n) => ({
+              value: n,
+              label: n,
+              name: t('ui.columnCount', n)
+            }))}
+            onChange={(n) => setColumns(Number(n))}
+            label={t('ui.cardColumns')}
+            itemClassName="w-7"
+          />
+        ) : (
+          <div
+            role="group"
+            aria-label={t('ui.cardColumns')}
+            className="flex items-center gap-0.5 rounded-md bg-surface-2 p-0.5"
+          >
+            {[2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                onClick={() => setColumns(n)}
+                aria-label={t('ui.columnCount', n)}
+                aria-pressed={columns === n}
+                className={cn(
+                  'grid size-6 place-items-center rounded text-[11.5px] font-medium transition-colors',
+                  columns === n ? 'bg-paper text-ink shadow-sm' : 'text-faint hover:text-ink'
+                )}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        )}
         {/* 스택 안에서는 스택 전체를 "스택이름_001…"로 내보내기 (파일명 충돌 방지) */}
         {currentStack && (
           <IconBtn
