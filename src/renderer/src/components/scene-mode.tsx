@@ -98,7 +98,7 @@ function PresetDropdown(): React.JSX.Element {
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <button className="flex h-8 min-w-52 items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-[13px] font-medium hover:bg-surface-2">
+          <button className="flex h-8 w-52 min-w-32 items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-[13px] font-medium hover:bg-surface-2">
             <span className="min-w-0 flex-1 truncate text-left">
               {active?.name ?? t('ui.preset')}
             </span>
@@ -445,96 +445,98 @@ function SceneGrid(): React.JSX.Element {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-surface">
-      {/* 툴바 — 한 행: 프리셋 드롭다운 + 아이콘(툴팁) */}
-      <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
-        <PresetDropdown />
-        <CastSelector />
-        <div className="mx-1 h-5 w-px bg-line" />
-        <IconBtn icon={<FileDown size={16} />} tip={t('ui.exportJson')} onClick={exportJson} />
-        <IconBtn icon={<FileUp size={16} />} tip={t('ui.importJson')} onClick={importJson} />
-        <IconBtn
-          icon={<FolderArchive size={16} />}
-          tip={t('ui.exportZip')}
-          onClick={() => void exportZip()}
-        />
-        <IconBtn
-          icon={<Pencil size={16} />}
-          tip={t('ui.editMode')}
-          active={editMode}
-          onClick={() => setEditMode(!editMode)}
-        />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-line bg-surface">
+      {/* 툴바 — 한 행: 프리셋 드롭다운 + 아이콘(툴팁). 좁으면 드롭다운이 먼저 줄고, 더 좁으면 두 행 */}
+      <div className="@container border-b border-line">
+        <div className="flex items-center gap-1 px-2 py-1.5 @max-[690px]:flex-wrap">
+          <PresetDropdown />
+          <CastSelector />
+          <div className="mx-1 h-5 w-px bg-line" />
+          <IconBtn icon={<FileDown size={16} />} tip={t('ui.exportJson')} onClick={exportJson} />
+          <IconBtn icon={<FileUp size={16} />} tip={t('ui.importJson')} onClick={importJson} />
+          <IconBtn
+            icon={<FolderArchive size={16} />}
+            tip={t('ui.exportZip')}
+            onClick={() => void exportZip()}
+          />
+          <IconBtn
+            icon={<Pencil size={16} />}
+            tip={t('ui.editMode')}
+            active={editMode}
+            onClick={() => setEditMode(!editMode)}
+          />
 
-        <div className="flex-1" />
+          <div className="flex-1" />
 
-        <IconBtn
-          icon={<CalendarPlus size={16} />}
-          tip={t('ui.queue1ForAll')}
-          onClick={() => void adjustReserveAll(1)}
-        />
-        <IconBtn
-          icon={<CalendarX size={16} />}
-          tip={t('ui.cancelAllQueued')}
-          onClick={async () => {
-            if (!scenes.some((s) => s.reserveCount > 0)) return
-            if (
-              await askConfirm(t('ui.cancelAllQueued'), {
-                confirmLabel: t('ui.clear'),
-                danger: true
-              })
-            )
-              void clearReserveAll()
-          }}
-        />
-        <div className="mx-1 h-5 w-px bg-line" />
-        {/* 카드 비율: 세로/가로/정사각 (해상도와 무관하게 고정) */}
-        <IconBtn
-          icon={
-            cardOrientation === 'portrait' ? (
-              <RectangleVertical size={16} />
-            ) : cardOrientation === 'landscape' ? (
-              <RectangleHorizontal size={16} />
-            ) : (
-              <Square size={16} />
-            )
-          }
-          tip={
-            cardOrientation === 'portrait'
-              ? t('ui.portraitCardsClickLandscape')
-              : cardOrientation === 'landscape'
-                ? t('ui.landscapeCardsClickSquare')
-                : t('ui.squareCardsClickPortrait')
-          }
-          onClick={() =>
-            setCardOrientation(
+          <IconBtn
+            icon={<CalendarPlus size={16} />}
+            tip={t('ui.queue1ForAll')}
+            onClick={() => void adjustReserveAll(1)}
+          />
+          <IconBtn
+            icon={<CalendarX size={16} />}
+            tip={t('ui.cancelAllQueued')}
+            onClick={async () => {
+              if (!scenes.some((s) => s.reserveCount > 0)) return
+              if (
+                await askConfirm(t('ui.cancelAllQueued'), {
+                  confirmLabel: t('ui.clear'),
+                  danger: true
+                })
+              )
+                void clearReserveAll()
+            }}
+          />
+          <div className="mx-1 h-5 w-px bg-line" />
+          {/* 카드 비율: 세로/가로/정사각 (해상도와 무관하게 고정) */}
+          <IconBtn
+            icon={
+              cardOrientation === 'portrait' ? (
+                <RectangleVertical size={16} />
+              ) : cardOrientation === 'landscape' ? (
+                <RectangleHorizontal size={16} />
+              ) : (
+                <Square size={16} />
+              )
+            }
+            tip={
               cardOrientation === 'portrait'
-                ? 'landscape'
+                ? t('ui.portraitCardsClickLandscape')
                 : cardOrientation === 'landscape'
-                  ? 'square'
-                  : 'portrait'
-            )
-          }
-        />
-        {/* 열 수 (2~5) */}
-        <div
-          role="group"
-          aria-label={t('ui.cardColumns')}
-          className="flex items-center gap-0.5 rounded-md bg-surface-2 p-0.5"
-        >
-          {[2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              onClick={() => setColumns(n)}
-              aria-label={t('ui.columnCount', n)}
-              aria-pressed={columns === n}
-              className={cn(
-                'grid h-6 w-6 place-items-center rounded text-[12px] font-medium transition-colors',
-                columns === n ? 'bg-paper text-ink shadow-sm' : 'text-muted hover:text-ink'
-              )}
-            >
-              {n}
-            </button>
-          ))}
+                  ? t('ui.landscapeCardsClickSquare')
+                  : t('ui.squareCardsClickPortrait')
+            }
+            onClick={() =>
+              setCardOrientation(
+                cardOrientation === 'portrait'
+                  ? 'landscape'
+                  : cardOrientation === 'landscape'
+                    ? 'square'
+                    : 'portrait'
+              )
+            }
+          />
+          {/* 열 수 (2~5) */}
+          <div
+            role="group"
+            aria-label={t('ui.cardColumns')}
+            className="flex items-center gap-0.5 rounded-md bg-surface-2 p-0.5"
+          >
+            {[2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                onClick={() => setColumns(n)}
+                aria-label={t('ui.columnCount', n)}
+                aria-pressed={columns === n}
+                className={cn(
+                  'grid h-6 w-6 place-items-center rounded text-[12px] font-medium transition-colors',
+                  columns === n ? 'bg-paper text-ink shadow-sm' : 'text-muted hover:text-ink'
+                )}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
