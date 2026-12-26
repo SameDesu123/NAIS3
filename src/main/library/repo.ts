@@ -2,8 +2,7 @@ import type Database from 'better-sqlite3'
 import { randomUUID } from 'crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
 import { basename, extname, join } from 'path'
-import { BrowserWindow } from 'electron'
-import { showOpenDialog } from '../dialogs'
+import { activeWindow, showOpenDialog } from '../dialogs'
 import sharp from '../sharp'
 import { compileSearchFilter } from '../../shared/search-query'
 import type { ImageSearchFilter, LibraryImage, LibraryStack } from '../../shared/types'
@@ -13,6 +12,8 @@ import { t } from '../i18n'
 import { libraryRoot, storedThumbnailUrl } from '../images/storage'
 import { indexLibraryImage, isSearchAvailable } from '../search/indexer'
 import { buildSearchWhere, LIBRARY_SCOPE } from '../search/query'
+import { decodeBase64 } from '../images/buffers'
+import { replaceForbiddenChars } from '../file-names'
 
 /**
  * 라이브러리 — 사용자가 직접 모아두는 큐레이션 컬렉션 (NAIS2 라이브러리 이식).
@@ -187,7 +188,7 @@ export function reorderImages(ids: number[]): void {
 
 /** 파일 다이얼로그(다중 선택)로 가져오기 */
 export async function importViaDialog(stackId: number | null): Promise<number> {
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showOpenDialog(win, {
     title: t('ui.addImagesToLibrary'),
     properties: ['openFile', 'multiSelections'],
@@ -214,7 +215,7 @@ export async function importBase64(
   stackId: number | null
 ): Promise<number> {
   for (const img of images) {
-    const buf = Buffer.from(img.base64.replace(/^data:[^,]+,/, ''), 'base64')
+    const buf = decodeBase64(img.base64)
     const ext = extname(img.name)
     await insertImage(buf, basename(img.name, ext), ext, stackId)
   }
@@ -265,7 +266,7 @@ export function deleteStack(id: number): void {
  */
 export async function exportImages(ids: number[], prefix?: string): Promise<number> {
   if (ids.length === 0) return 0
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showOpenDialog(win, {
     title: t('ui.chooseExportFolder'),
     properties: ['openDirectory', 'createDirectory']
@@ -312,7 +313,7 @@ export async function exportStack(stackId: number): Promise<number> {
 
 /** 파일명으로 못 쓰는 문자 제거 — 비면 접두어 없이 내보낸다 */
 function safeFileName(s: string | undefined): string {
-  return (s ?? '').replace(/[/\\:*?"<>|]/g, '_').trim()
+  return replaceForbiddenChars(s ?? '').trim()
 }
 
 export function setStack(imageIds: number[], stackId: number | null): void {

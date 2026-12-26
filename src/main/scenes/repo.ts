@@ -1,5 +1,4 @@
-import { BrowserWindow } from 'electron'
-import { showOpenDialog, showSaveDialog } from '../dialogs'
+import { activeWindow, showOpenDialog, showSaveDialog } from '../dialogs'
 import { readFileSync, unlinkSync, writeFileSync } from 'fs'
 import { extname, isAbsolute, relative } from 'path'
 import { writeZipFile } from '../zip-writer'
@@ -19,6 +18,7 @@ import { dropMemoryImage, isMemoryPath, libraryRoot, storedThumbnailUrl } from '
 import { t } from '../i18n'
 import { sceneEvents } from './events'
 import { parseSceneImport } from './import-formats'
+import { replaceForbiddenChars } from '../file-names'
 
 interface Row {
   id: number
@@ -569,7 +569,7 @@ export async function exportScenesJson(presetId: number): Promise<boolean> {
       'SELECT name, prompt, negative_prompt, width, height FROM gen_scenes WHERE preset_id = ? ORDER BY sort_order, id'
     )
     .all(presetId) as Row[]
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showSaveDialog(win, {
     title: t('ui.exportScenes'),
     defaultPath: 'nais3-scenes.json',
@@ -590,7 +590,7 @@ export async function exportScenesJson(presetId: number): Promise<boolean> {
 export async function importScenesJson(
   presetId: number
 ): Promise<IpcInvokeMap['scenes:importJson']['res']> {
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showOpenDialog(win, {
     title: t('ui.importScenes'),
     properties: ['openFile'],
@@ -624,7 +624,7 @@ type ZipEntry = { file_path: string; name: string }
 
 async function zipFiles(entries: ZipEntry[], defaultName: string): Promise<number> {
   if (entries.length === 0) return 0
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showSaveDialog(win, {
     title: t('ui.exportZip'),
     defaultPath: defaultName,
@@ -664,7 +664,7 @@ function zipEntriesForScenes(sceneIds: number[]): ZipEntry[] {
         : (db
             .prepare('SELECT file_path FROM images WHERE scene_id = ? ORDER BY id DESC LIMIT 1')
             .all(sceneId) as { file_path: string }[])
-    const safe = scene.name.replace(/[/\\:*?"<>|]/g, '_').trim() || `씬-${sceneId}`
+    const safe = replaceForbiddenChars(scene.name).trim() || `씬-${sceneId}`
     picks.forEach((p, i) => {
       const suffix = picks.length > 1 ? `_${i + 1}` : ''
       entries.push({
@@ -683,7 +683,7 @@ export async function exportZip(presetId: number): Promise<number> {
       .prepare('SELECT id FROM gen_scenes WHERE preset_id = ? ORDER BY sort_order, id')
       .all(presetId) as { id: number }[]
   ).map((r) => r.id)
-  const presetName = (getPresetName(presetId) ?? '씬').replace(/[/\\:*?"<>|]/g, '_')
+  const presetName = replaceForbiddenChars(getPresetName(presetId) ?? '씬')
   return zipFiles(zipEntriesForScenes(sceneIds), `${presetName}_${Date.now()}.zip`)
 }
 

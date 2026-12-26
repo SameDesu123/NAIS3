@@ -40,6 +40,7 @@ import { prepareCharRefs, prepareVibes } from './refs/prepare'
 import { referencesSentFor } from '../shared/precise-reference'
 import { GenerationQueue } from './queue/generation-queue'
 import { getPresetName, getScene } from './scenes/repo'
+import { decodeBase64 } from './images/buffers'
 
 // 앱 이름 (dev 메뉴바·dock에서 'Electron' 대신 표시). 패키징 앱은 productName 사용
 app.setName('NAIS3')
@@ -427,7 +428,7 @@ async function normalizeInpaintMask(
   const mh = Math.max(1, Math.round(height / 8))
 
   // 원본 마스크를 이진화 → 1/8 축소 (블록에 흰색이 조금이라도 있으면 흰색으로: 평균 후 낮은 threshold)
-  const small = await sharp(Buffer.from(stripDataUrl(maskBase64), 'base64'))
+  const small = await sharp(decodeBase64(maskBase64))
     .flatten({ background: '#000000' })
     .greyscale()
     .resize(mw, mh, { fit: 'fill' }) // 평균 다운스케일
@@ -452,8 +453,4 @@ async function normalizeInpaintMask(
     .png({ compressionLevel: 0 })
     .toBuffer()
   return png.toString('base64')
-}
-
-function stripDataUrl(base64: string): string {
-  return base64.replace(/^data:[^,]+,/, '')
 }

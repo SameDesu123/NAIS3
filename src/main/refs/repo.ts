@@ -1,5 +1,5 @@
-import { app, BrowserWindow } from 'electron'
-import { showOpenDialog } from '../dialogs'
+import { app } from 'electron'
+import { activeWindow, showOpenDialog } from '../dialogs'
 import {
   copyFileSync,
   existsSync,
@@ -19,6 +19,7 @@ import { createFolderList, type FolderList } from '../db/folder-list'
 import { nextSortOrder, placeholders, updateRow } from '../db/helpers'
 import { getMemoryImage, isMemoryPath, isUnderImagesRoot } from '../images/storage'
 import { t } from '../i18n'
+import { cardThumbnail, decodeBase64 } from '../images/buffers'
 
 /**
  * 바이브/캐릭레퍼 이미지 라이브러리 — 캐릭터·조각과 동일한 폴더 리스트 모델.
@@ -168,10 +169,7 @@ export async function insertRefImages(
       if (!buf) continue
       ext = REF_IMAGE_FORMATS[(await sharp(buf).metadata()).format ?? '']
       if (!ext) continue
-      thumbnail = await sharp(buf)
-        .resize(192, 192, { fit: 'cover' })
-        .webp({ quality: 82 })
-        .toBuffer()
+      thumbnail = await cardThumbnail(buf)
     } catch {
       continue
     }
@@ -196,7 +194,7 @@ export async function insertRefImages(
 
 /** 파일 다이얼로그(다중 선택) → refs/로 복사 + 썸네일 생성 + 행 삽입 */
 export async function addRefImages(kind: Kind, folderId: number | null): Promise<number> {
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showOpenDialog(win, {
     title: kind === 'vibe' ? t('ui.addVibeImages') : t('ui.addReferenceImages'),
     properties: ['openFile', 'multiSelections'],
@@ -234,7 +232,7 @@ export async function addRefImagesFrom(
         name: basename(name, extname(name)),
         load: () =>
           typeof image?.base64 === 'string' && image.base64.length > 0
-            ? Buffer.from(image.base64.replace(/^data:[^,]+,/, ''), 'base64')
+            ? decodeBase64(image.base64)
             : null
       }
     })

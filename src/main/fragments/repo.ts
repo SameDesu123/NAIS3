@@ -1,5 +1,4 @@
-import { BrowserWindow } from 'electron'
-import { showOpenDialog, showSaveDialog } from '../dialogs'
+import { activeWindow, showOpenDialog, showSaveDialog } from '../dialogs'
 import { readFileSync, writeFileSync } from 'fs'
 import { basename } from 'path'
 import JSZip from 'jszip'
@@ -10,6 +9,7 @@ import { nextSortOrder, updateRow } from '../db/helpers'
 import { t } from '../i18n'
 import type { FragmentSource } from './processor'
 import { normalizeFragmentPath } from '../../shared/fragment-path'
+import { replaceForbiddenChars } from '../file-names'
 
 const folderList = createFolderList({ items: 'fragments', folders: 'fragment_folders' })
 
@@ -114,7 +114,7 @@ export function fragmentSource(): FragmentSource {
 
 /** txt/zip 가져오기 (다중 선택). txt=파일명이 조각 이름, zip=안의 txt들을 일괄 가져오기 */
 export async function importTxtFragments(): Promise<number> {
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showOpenDialog(win, {
     title: t('ui.importFragmentTxt'),
     properties: ['openFile', 'multiSelections'],
@@ -144,7 +144,7 @@ export async function exportAllFragmentsZip(): Promise<number> {
     .prepare('SELECT name, content FROM fragments ORDER BY sort_order, id')
     .all() as { name: string; content: string }[]
   if (!rows.length) return 0
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showSaveDialog(win, {
     title: t('ui.exportAllFragments'),
     defaultPath: 'nais3-fragments.zip',
@@ -154,7 +154,7 @@ export async function exportAllFragmentsZip(): Promise<number> {
   const zip = new JSZip()
   const used = new Map<string, number>()
   for (const r of rows) {
-    const safe = r.name.replace(/[/\\:*?"<>|]/g, '_') || 'fragment'
+    const safe = replaceForbiddenChars(r.name) || 'fragment'
     const n = used.get(safe) ?? 0
     used.set(safe, n + 1)
     zip.file(`${n > 0 ? `${safe}-${n}` : safe}.txt`, r.content)
@@ -167,11 +167,11 @@ export async function exportTxtFragment(id: number): Promise<boolean> {
   const row = getDb().prepare('SELECT name, content FROM fragments WHERE id = ?').get(id) as
     { name: string; content: string } | undefined
   if (!row) return false
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showSaveDialog(win, {
     title: t('ui.exportFragment'),
     // Windows 금지 문자 제거 (이름은 사용자 입력)
-    defaultPath: `${row.name.replace(/[/\\:*?"<>|]/g, '_') || 'fragment'}.txt`,
+    defaultPath: `${replaceForbiddenChars(row.name) || 'fragment'}.txt`,
     filters: [{ name: t('ui.text'), extensions: ['txt'] }]
   })
   if (result.canceled || !result.filePath) return false

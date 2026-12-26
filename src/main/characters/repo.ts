@@ -1,12 +1,11 @@
-import { BrowserWindow } from 'electron'
-import { showOpenDialog } from '../dialogs'
+import { activeWindow, showOpenDialog } from '../dialogs'
 import { readFileSync } from 'fs'
-import sharp from '../sharp'
 import type { CharacterCard, CharacterCardPatch, CharacterFolder } from '../../shared/types'
 import { getDb } from '../db'
 import { createFolderList } from '../db/folder-list'
 import { nextSortOrder, updateRow } from '../db/helpers'
 import { t } from '../i18n'
+import { cardThumbnail } from '../images/buffers'
 
 const folderList = createFolderList({ items: 'character_prompts', folders: 'character_folders' })
 
@@ -100,7 +99,7 @@ export const {
 
 /** 파일 선택 → 192px webp 썸네일로 저장. 취소하면 null */
 export async function pickCharacterThumbnail(id: number): Promise<string | null> {
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = activeWindow()
   const result = await showOpenDialog(win, {
     title: t('ui.chooseCharacterImage'),
     properties: ['openFile'],
@@ -108,10 +107,7 @@ export async function pickCharacterThumbnail(id: number): Promise<string | null>
   })
   if (result.canceled || result.filePaths.length === 0) return null
 
-  const thumbnail = await sharp(readFileSync(result.filePaths[0]))
-    .resize(192, 192, { fit: 'cover' })
-    .webp({ quality: 82 })
-    .toBuffer()
+  const thumbnail = await cardThumbnail(readFileSync(result.filePaths[0]))
 
   getDb()
     .prepare(
