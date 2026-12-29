@@ -37,6 +37,7 @@ import type {
   QueueStatus
 } from '@shared/types'
 import {
+  DB_NAME,
   mutateBrowserState,
   nextBrowserId,
   readBrowserState,
@@ -113,6 +114,10 @@ function emit<C extends keyof IpcEventMap>(channel: C, payload: IpcEventMap[C]):
 }
 
 async function gateway<T>(route: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  if (import.meta.env.MODE === 'demo') {
+    if (route === 'balance') return { anlas: 10000, tier: 'opus' } as T
+    if (route === 'verify-token') return { valid: false, error: 'Demo mode' } as T
+  }
   // The Android app has no development server: run the same routes inside the WebView
   if (import.meta.env.MODE === 'android') {
     const { inAppGateway } = await import('./android/in-app-gateway')
@@ -616,33 +621,43 @@ async function runQueue(): Promise<void> {
             ])
           )
         }
-        const result = await gateway<{
+        const request = preprocessRequest(item.request, browserFragmentSource(state))
+        let result: {
           base64: string
           payloadJson: string
           vibeEncodings: { id: number; encodedBase64: string }[]
-        }>(
-          'generate',
-          {
-            token: account.token,
-            request: preprocessRequest(item.request, browserFragmentSource(state)),
-            imageFormat: state.settings.image_format === 'webp' ? 'webp' : 'png',
-            vibes: selectedVibes.map((vibe) => ({
-              id: vibe.id,
-              imageBase64: vibe.thumbnail,
-              strength: vibe.strength,
-              informationExtracted: vibe.infoExtracted,
-              encodedBase64: vibeEncodingFor(vibe),
-              ...(vibe.encodedOnly ? { encodedOnly: true } : {})
-            })),
-            characterReferences: selectedCharRefs.map((reference) => ({
-              imageBase64: reference.thumbnail,
-              referenceType: reference.refType,
-              strength: reference.strength,
-              fidelity: reference.fidelity
-            }))
-          },
-          controller.signal
-        )
+        }
+        if (import.meta.env.MODE === 'demo') {
+          const { generateDemo } = await import('./demo-image')
+          const id = item.id
+          result = await generateDemo(request, controller.signal, (progress) =>
+            emit('generation:progress', { id, ...progress })
+          )
+        } else {
+          result = await gateway(
+            'generate',
+            {
+              token: account.token,
+              request,
+              imageFormat: state.settings.image_format === 'webp' ? 'webp' : 'png',
+              vibes: selectedVibes.map((vibe) => ({
+                id: vibe.id,
+                imageBase64: vibe.thumbnail,
+                strength: vibe.strength,
+                informationExtracted: vibe.infoExtracted,
+                encodedBase64: vibeEncodingFor(vibe),
+                ...(vibe.encodedOnly ? { encodedOnly: true } : {})
+              })),
+              characterReferences: selectedCharRefs.map((reference) => ({
+                imageBase64: reference.thumbnail,
+                referenceType: reference.refType,
+                strength: reference.strength,
+                fidelity: reference.fidelity
+              }))
+            },
+            controller.signal
+          )
+        }
         const { image, released } = await mutateBrowserState(async (next) => {
           const sceneId = item!.request.sceneId ?? null
           const files = await newImageFiles(next, result.base64, {
@@ -720,7 +735,7 @@ async function runQueue(): Promise<void> {
 async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> {
   const request = (rawRequest ?? {}) as Record<string, unknown>
 
-  if (channel === 'db:status') return { version: 1, path: 'IndexedDB/nais3-web' }
+  if (channel === 'db:status') return { version: 1, path: `IndexedDB/${DB_NAME}` }
   if (channel === 'app:version')
     return { version: import.meta.env.MODE === 'android' ? __NAIS_ANDROID_VERSION__ : 'web-dev' }
   if (channel === 'settings:get') {

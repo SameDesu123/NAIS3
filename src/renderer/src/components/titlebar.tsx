@@ -239,7 +239,7 @@ function DevBadge(): React.JSX.Element | null {
       className="no-drag ml-1 rounded-md border border-accent/40 bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.14em] text-accent-ink"
       title="Development mode"
     >
-      DEV
+      {import.meta.env.MODE === 'demo' ? 'DEMO' : 'DEV'}
     </span>
   )
 }

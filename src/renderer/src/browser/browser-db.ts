@@ -13,7 +13,7 @@ import type {
   VibeItem
 } from '@shared/types'
 
-const DB_NAME = 'nais3-web'
+export const DB_NAME = import.meta.env.MODE === 'demo' ? 'nais3-demo' : 'nais3-web'
 const STORE_NAME = 'runtime'
 const STATE_KEY = 'state'
 
@@ -112,18 +112,29 @@ let databasePromise: Promise<IDBDatabase> | null = null
 let mutationQueue: Promise<unknown> = Promise.resolve()
 
 function database(): Promise<IDBDatabase> {
-  if (databasePromise) return databasePromise
-  databasePromise = new Promise((resolve, reject) => {
+  databasePromise ??=
+    import.meta.env.MODE === 'demo'
+      ? import('./demo-workspace').then(({ seedDemo }) => openDatabase(seedDemo))
+      : openDatabase()
+  return databasePromise
+}
+
+function openDatabase(seed?: (state: BrowserState) => void): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1)
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE_NAME)) {
-        request.result.createObjectStore(STORE_NAME)
+        const store = request.result.createObjectStore(STORE_NAME)
+        if (seed) {
+          const state = emptyState()
+          seed(state)
+          store.add(state, STATE_KEY)
+        }
       }
     }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error ?? new Error('IndexedDB open failed'))
   })
-  return databasePromise
 }
 
 async function transaction<T>(

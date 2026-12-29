@@ -257,6 +257,9 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
     const queue = await window.nais.invoke('queue:status', undefined)
     set({ queue })
     await get().refreshHistory()
+    if (import.meta.env.MODE === 'demo' && !get().viewingFilePath) {
+      set({ viewingFilePath: get().history[0]?.filePath ?? null })
+    }
     void window.nais
       .invoke('search:indexStatus', undefined)
       .then((searchIndex) => set({ searchIndex }))
@@ -533,7 +536,12 @@ export function bindGenerationEvents(): () => void {
       localStorage.setItem('gen_avg_ms', String(avg))
     }
 
-    useGenerationStore.setState({ queue, genStartAt, avgDurationMs: avg })
+    useGenerationStore.setState({
+      queue,
+      genStartAt,
+      avgDurationMs: avg,
+      ...(import.meta.env.MODE === 'demo' && !gen ? { previewPng: null, progress: null } : {})
+    })
     // 새로 실패한 항목은 토스트로 알림 (여러 장 동시 실패는 합쳐서 한 번만)
     const prevFailed = new Set(prev?.items.filter((i) => i.state === 'failed').map((i) => i.id))
     for (const item of queue.items) {

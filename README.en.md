@@ -59,6 +59,11 @@ pnpm run build:mac    # macOS (.dmg)
 pnpm run build:win    # Windows (.exe)
 ```
 
+For UI testing, run `pnpm run dev:demo` and open <http://127.0.0.1:5174/>.
+The DEMO badge identifies a separate IndexedDB workspace seeded once with images, scenes and presets.
+Generate draws landscapes in the browser using the prompt and seed. Queue a batch to try pause, resume and cancel.
+The balance is simulated and no API key is required. The demo gateway only allows local tag searches and token counts.
+
 Browser development mode uses an IndexedDB workspace separate from Electron.
 API tokens are stored in the development browser profile and are not included in workspace JSON backups.
 Browser backups are restored in browser mode, and restoring preserves the currently registered accounts.

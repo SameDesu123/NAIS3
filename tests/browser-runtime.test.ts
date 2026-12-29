@@ -315,6 +315,65 @@ describe('browser runtime regressions', () => {
     expect(generated[0].request.characterPrompts[0].prompt).toMatch(/^(first|second)$/)
   })
 
+  it('simulates progress and saves demo results without contacting a gateway', async () => {
+    const fetch = vi.fn()
+    const progress = vi.fn()
+    const off = api.on('generation:progress', progress)
+    const context = {
+      createLinearGradient: () => ({ addColorStop: vi.fn() }),
+      fillRect: vi.fn(),
+      beginPath: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      stroke: vi.fn(),
+      drawImage: vi.fn()
+    }
+    const canvas = vi.spyOn(document, 'createElement').mockImplementation(() =>
+      Object.assign({} as HTMLCanvasElement, {
+        getContext: () => context,
+        toDataURL: (type = 'image/png') => `data:${type};base64,YQ==`
+      })
+    )
+    vi.stubEnv('MODE', 'demo')
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = fetch
+    try {
+      const request = { ...DEFAULT_REQUEST, prompt: 'sailboat', steps: 2 }
+      const { ids } = await api.invoke('queue:enqueue', { request, count: 1 })
+      await vi.waitFor(
+        async () => {
+          const status = await api.invoke('queue:status', undefined)
+          expect(status.items.find((item) => item.id === ids[0])?.state).toBe('done')
+        },
+        { timeout: 3000 }
+      )
+      expect(progress).toHaveBeenCalledWith({
+        id: ids[0],
+        stepIx: 1,
+        totalSteps: 2,
+        previewPng: 'YQ=='
+      })
+      expect(state.images).toHaveLength(1)
+      expect(JSON.parse(state.images[0].payloadJson!)).toMatchObject({ parameters: { seed: 42 } })
+      const next = await api.invoke('queue:enqueue', { request, count: 1 })
+      await api.invoke('queue:cancel', { ids: next.ids })
+      await vi.waitFor(async () => {
+        const status = await api.invoke('queue:status', undefined)
+        expect(status.items.find((item) => item.id === next.ids[0])?.state).toBe('cancelled')
+      })
+      expect(state.images).toHaveLength(1)
+      expect(fetch).not.toHaveBeenCalled()
+    } finally {
+      off()
+      canvas.mockRestore()
+      globalThis.fetch = originalFetch
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('resumes waiting browser generations in the order chosen while paused', async () => {
     const seeds: number[] = []
     let releaseFirst!: () => void

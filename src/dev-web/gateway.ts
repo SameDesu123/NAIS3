@@ -163,17 +163,19 @@ export function browserGateway(): Plugin {
           json(response, 405, { error: 'Method not allowed' })
           return
         }
+        const path = url.slice(API_PREFIX.length).split('?')[0]
+        // Demo generation runs in the tab. Only the offline resource lookups reach this server.
+        if (server.config.mode === 'demo' && path !== 'tags' && path !== 'tokens') {
+          json(response, 403, { error: 'Unavailable in demo mode' })
+          return
+        }
         try {
           const controller = new AbortController()
           response.on('close', () => {
             if (!response.writableEnded) controller.abort()
           })
           const body = await readJson(request)
-          json(
-            response,
-            200,
-            await route(url.slice(API_PREFIX.length).split('?')[0], body, controller.signal)
-          )
+          json(response, 200, await route(path, body, controller.signal))
         } catch (error) {
           json(response, 500, { error: error instanceof Error ? error.message : String(error) })
         }

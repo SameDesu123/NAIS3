@@ -16,6 +16,7 @@
     "start": "electron-vite preview",
     "dev": "electron-vite dev --watch",
     "dev:web": "vite --config vite.web.config.ts --open",
+    "dev:demo": "vite --config vite.web.config.ts --mode demo --port 5174",
     "build:android-web": "vite build --config vite.android.config.ts --mode android",
     "build": "pnpm run typecheck && electron-vite build",
     "postinstall": "install-electron && electron-builder install-app-deps",
