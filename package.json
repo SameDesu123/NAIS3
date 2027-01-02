@@ -39,7 +39,8 @@
     "jszip": "^3.10.2",
     "sharp": "^0.35.5",
     "yauzl": "^3.4.0",
-    "yazl": "^3.3.1"
+    "yazl": "^3.3.1",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@capacitor/android": "^9.0.0",
@@ -54,6 +55,7 @@
     "@electron-toolkit/tsconfig": "^2.0.0",
     "@electron/asar": "^4.3.1",
     "@gradio/client": "^2.7.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@radix-ui/react-context-menu": "^2.4.1",
     "@radix-ui/react-dialog": "^1.3.1",
     "@radix-ui/react-popover": "^1.3.1",
