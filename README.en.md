@@ -30,6 +30,7 @@ NAIS3 is the successor to NAIS2, a desktop application built to make NovelAI ima
 - **Metadata** — Read prompts, parameters, characters, UC presets, and quality tags from PNG metadata and stealth chunks
 - **Prompt presets** — Save and load frequently used prompt and negative prompt pairs
 - **Backups** — Export and import workspace data and library assets as `.nais` files (also supports importing legacy NAIS3 and NAIS2 JSON backups)
+- **[Local MCP server](docs/mcp.md)** — Let an AI agent generate images and review results with separate desktop permissions.
 - **Automatic updates** — Based on GitHub Releases
 - **More** — Light and dark themes, estimated Anlas usage, tag autocomplete (including artist tags), and keyboard shortcuts
 
