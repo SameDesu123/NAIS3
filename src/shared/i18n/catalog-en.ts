@@ -1,6 +1,60 @@
 import type { MessageCatalog } from './catalog-ko'
 
 export const EN = {
+  'ui.mcp': 'MCP',
+  'ui.mcpServer': 'Local MCP server',
+  'ui.mcpRunning': 'Listening on this computer.',
+  'ui.mcpStopped': 'Server stopped.',
+  'ui.mcpPort': 'Port',
+  'ui.mcpRequest': 'Images per request',
+  'ui.mcpPending': 'Active jobs including pending',
+  'ui.mcpHourly': 'Images per hour',
+  'ui.mcpDaily': 'Images per day',
+  'ui.mcpAnlas': 'Daily estimated Anlas limit',
+  'ui.mcpApply': 'Apply {0}',
+  'ui.mcpKey': 'API key',
+  'ui.mcpReveal': 'Show API key',
+  'ui.mcpMask': 'Hide API key',
+  'ui.mcpRotate': 'Regenerate key',
+  'ui.mcpRotateNotice':
+    'The old key will stop working immediately. Active MCP jobs will be cancelled. Update every connected client with the new key.',
+  'ui.mcpClient': 'MCP client',
+  'ui.mcpCopyUrl': 'Copy server URL',
+  'ui.mcpCopyKey': 'Copy API key',
+  'ui.mcpCopyConfig': 'Copy configuration',
+  'ui.mcpCopied': 'Copied to clipboard.',
+  'ui.mcpSecretHint':
+    'The copied configuration contains your API key. Keep it private and out of version control.',
+  'ui.mcpGuide': 'Setup guide (English)',
+  'ui.mcpPermissions': 'Permissions',
+  'ui.mcpGeneration': 'Generate images',
+  'ui.mcpGenerationHint':
+    'Submit, check and cancel MCP jobs only. Turning this off stops these jobs.',
+  'ui.mcpImages': 'Share generated images',
+  'ui.mcpImagesHint':
+    'Share only MCP images completed while enabled. Your existing gallery stays private.',
+  'ui.mcpPaid': 'Allow paid generation',
+  'ui.mcpPaidHint': 'Requires a daily Anlas limit above zero.',
+  'ui.mcpLimits': 'Usage limits',
+  'ui.mcpBudgetHint':
+    'Limits count attempts and estimated costs at dispatch, including failed attempts. Actual charges may differ.',
+  'ui.mcpActivity': 'Recent calls',
+  'ui.mcpReload': 'Refresh activity',
+  'ui.mcpStopJobs': 'Stop all MCP jobs',
+  'ui.mcpUsage': 'Today · {0} images requested · ~{1} Anlas',
+  'ui.mcpOk': 'Success',
+  'ui.mcpFailed': 'Failed',
+  'ui.mcpSaveError': 'Could not read or save MCP settings.',
+  'ui.mcpStorageError': 'Cannot access the API key. Check your system keychain.',
+  'ui.mcpListenError': 'Unable to start the server. Change the port or turn the server off and on.',
+  'ui.mcpNotice': 'MCP risks and responsibility',
+  'ui.mcpAgree':
+    'I have read and understood this notice and accept the risks and responsibilities of using MCP.',
+  'ui.mcpAllow': 'Agree and allow',
+  'ui.mcpImageNotice':
+    'Connected clients may send generated images, including NSFW content, to external AI services. Depending on their policies and settings, these services may log, review or use images for training. Policy violations can result in account suspension. NAIS3 cannot control how a service handles images it receives.',
+  'ui.mcpNoticeBody':
+    'Any client with your API key can use the generation features you allow. Share the key only with clients you trust.\n\nData retention and training\nEven with a local server, clients and external AI services may receive prompts, negative prompts and generation settings. If you enable image sharing, they may also receive generated images. Depending on their policies and settings, they may log or store this data, have people review it, or use it for model training and service improvement.\n\nNSFW content and account restrictions\nExternal services may prohibit writing prompts, requesting generation, sending or analyzing adult (NSFW) content that NovelAI supports. Even unintended results may violate their rules and lead to warnings, restricted access, or temporary or permanent account suspension.\n\nCosts and responsibility\nAutomated mistakes and repeated requests may consume Anlas or incur external fees. Check each service’s terms and content and data policies. You are responsible for the services you select, permissions you grant, content you transmit and automation you use. To the extent permitted by law, NAIS3 developers disclaim liability for data exposure, logging, training use, account sanctions, financial loss or other harm arising from MCP use.',
   'ui.mcpBlocked': 'Check MCP generation permissions and usage limits.',
   'ui.paintMaskInCanvas': 'Paint a mask in the canvas to regenerate an area',
   'ui.maskBrushShortcut': 'Paint (B)',

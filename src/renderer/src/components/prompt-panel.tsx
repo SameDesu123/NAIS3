@@ -76,6 +76,9 @@ export function PromptPanel(): React.JSX.Element {
     (s) =>
       s.queue?.items.filter((i) => i.state === 'pending' || i.state === 'generating').length ?? 0
   )
+  const runningMcp = useGenerationStore((s) =>
+    s.queue?.items.some((i) => i.origin === 'mcp' && i.state === 'generating')
+  )
   const queuePaused = useGenerationStore((s) => s.queue?.paused ?? false)
   const pauseFinishing = useGenerationStore(
     (s) => s.queue?.items.some((i) => i.state === 'generating') ?? false
@@ -562,7 +565,11 @@ export function PromptPanel(): React.JSX.Element {
         )}
         {generating ? (
           <Button variant="danger" size="lg" className="flex-1" onClick={() => void cancelAll()}>
-            <Square size={14} /> {t('ui.cancel')} ({queueCount})
+            <Square size={14} />{' '}
+            {runningMcp && (
+              <span className="rounded border border-current px-1 text-[10px]">MCP</span>
+            )}{' '}
+            {t('ui.cancel')} ({queueCount})
           </Button>
         ) : isScene ? (
           <Button

@@ -14,6 +14,7 @@ import {
   Loader2,
   Minus,
   Palette,
+  Plug,
   Plus,
   RotateCcw,
   Trash2,
@@ -58,6 +59,7 @@ import {
   type ShortcutAction
 } from '../stores/shortcuts-store'
 import { DanbooruSection } from './danbooru-settings'
+import { McpSettingsSection } from './mcp-settings'
 import { NaiTokenStoreLockNotice } from './nai-token-store-lock-notice'
 import { RecoverableBackups } from './recoverable-backups'
 import { ThemeToggle } from './theme-toggle'
@@ -70,7 +72,7 @@ import { Switch } from './ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 
 type SectionId =
-  'appearance' | 'generation' | 'storage' | 'shortcuts' | 'account' | 'danbooru' | 'about'
+  'appearance' | 'generation' | 'storage' | 'shortcuts' | 'account' | 'danbooru' | 'mcp' | 'about'
 
 const NAV: { id: SectionId; label: MessageId; icon: typeof Info }[] = [
   { id: 'appearance', label: 'ui.appearance', icon: Palette },
@@ -79,6 +81,7 @@ const NAV: { id: SectionId; label: MessageId; icon: typeof Info }[] = [
   { id: 'shortcuts', label: 'ui.shortcuts', icon: Keyboard },
   { id: 'account', label: 'ui.naiAccount', icon: KeyRound },
   { id: 'danbooru', label: 'ui.danbooruSection', icon: BookOpen },
+  { id: 'mcp', label: 'ui.mcp', icon: Plug },
   { id: 'about', label: 'ui.about', icon: Info }
 ]
 
@@ -1569,7 +1572,10 @@ export function SettingsDialog({
   // 휴대폰 — 왼쪽 목록 대신 엄지 자리(아래)에 가로 탭을 두고 창을 더 길게 쓴다
   const compact = useCompactLayout()
   // 휴대폰엔 키보드가 없다: 단축키 탭을 빼면 아래 탭 줄도 화면 폭에 들어간다
-  const navItems = compact ? NAV.filter((n) => n.id !== 'shortcuts') : NAV
+  const navItems = NAV.filter(
+    (n) =>
+      (!compact || n.id !== 'shortcuts') && (window.nais.runtime !== 'browser' || n.id !== 'mcp')
+  )
   const shown: SectionId = compact && section === 'shortcuts' ? 'appearance' : section
 
   const nav = (
@@ -1679,6 +1685,11 @@ export function SettingsDialog({
                 <TabsContent value="danbooru" className="m-0 min-w-0">
                   <DanbooruSection />
                 </TabsContent>
+                {window.nais.runtime !== 'browser' && (
+                  <TabsContent value="mcp" className="m-0 min-w-0">
+                    <McpSettingsSection />
+                  </TabsContent>
+                )}
                 <TabsContent value="about" className="m-0 min-w-0">
                   <AboutSection />
                 </TabsContent>
