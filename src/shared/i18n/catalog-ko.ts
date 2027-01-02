@@ -1,4 +1,5 @@
 export const KO = {
+  'ui.mcpBlocked': 'MCP 생성 권한 또는 사용 한도를 확인하세요.',
   'ui.paintMaskInCanvas': '캔버스에서 마스크를 칠해 부분 재생성',
   'ui.maskBrushShortcut': '칠하기 (B)',
   'ui.maskEraseShortcut': '지우기 (E)',

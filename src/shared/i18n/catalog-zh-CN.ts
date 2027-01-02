@@ -1,6 +1,7 @@
 import type { MessageCatalog } from './catalog-ko'
 
 export const ZH_CN = {
+  'ui.mcpBlocked': '请检查 MCP 生成权限和用量限制。',
   'ui.paintMaskInCanvas': '在画布中绘制蒙版以重新生成局部区域',
   'ui.maskBrushShortcut': '绘制 (B)',
   'ui.maskEraseShortcut': '擦除 (E)',

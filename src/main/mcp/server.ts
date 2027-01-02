@@ -97,7 +97,10 @@ async function serve(
   const declared = meta?.['io.modelcontextprotocol/protocolVersion']
   const header = req.headers['mcp-protocol-version']
   const current = header === modern || declared !== undefined || method === 'server/discover'
-  if (header && !supportedVersions.includes(header))
+  if (
+    typeof header !== 'undefined' &&
+    (typeof header !== 'string' || !supportedVersions.includes(header))
+  )
     return fail(400, -32022, 'Unsupported protocol version', {
       supported: supportedVersions,
       requested: header

@@ -129,6 +129,7 @@ export interface SceneReservation {
 }
 
 export interface QueueItem {
+  origin?: 'mcp'
   id: string
   state: QueueItemState
   request: GenerationRequest
@@ -560,6 +561,9 @@ export interface RecoverableBackup {
 
 /** IPC invoke 채널 계약: 채널명 → (요청, 응답) */
 export interface IpcInvokeMap {
+  'mcp:state': { req: void; res: import('./mcp').McpState }
+  'mcp:update': { req: import('./mcp').McpUpdate; res: import('./mcp').McpState }
+  'mcp:key': { req: void; res: string }
   'db:status': { req: void; res: { version: number; path: string } }
   /** 앱 버전 */
   'app:version': { req: void; res: { version: string } }

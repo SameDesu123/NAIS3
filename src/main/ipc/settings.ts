@@ -6,9 +6,9 @@ import { t } from '../i18n'
 import { handle } from './handle'
 
 export function registerSettingsHandlers(): void {
-  handle('settings:get', ({ key }) => ({ value: getSetting(key) }))
+  handle('settings:get', ({ key }) => ({ value: key.startsWith('mcp_') ? null : getSetting(key) }))
   handle('settings:set', ({ key, value }) => {
-    setSetting(key, value)
+    if (!key.startsWith('mcp_')) setSetting(key, value)
   })
 
   const saveDirKey = (target?: 'main' | 'scene'): string =>

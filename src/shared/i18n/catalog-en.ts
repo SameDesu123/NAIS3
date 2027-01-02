@@ -1,6 +1,7 @@
 import type { MessageCatalog } from './catalog-ko'
 
 export const EN = {
+  'ui.mcpBlocked': 'Check MCP generation permissions and usage limits.',
   'ui.paintMaskInCanvas': 'Paint a mask in the canvas to regenerate an area',
   'ui.maskBrushShortcut': 'Paint (B)',
   'ui.maskEraseShortcut': 'Erase (E)',

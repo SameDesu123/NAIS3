@@ -56,7 +56,8 @@ export class GenerationQueue extends EventEmitter {
     private readonly generate: (
       request: GenerationRequest,
       id: string,
-      signal: AbortSignal
+      signal: AbortSignal,
+      origin?: 'mcp'
     ) => Promise<string>,
     private readonly random: () => number = Math.random
   ) {
@@ -66,7 +67,8 @@ export class GenerationQueue extends EventEmitter {
   enqueue(
     request: GenerationRequest,
     count: number,
-    randomCharacterPrompts: readonly CharacterPromptInput[] = []
+    randomCharacterPrompts: readonly CharacterPromptInput[] = [],
+    origin?: 'mcp'
   ): string[] {
     this.assertOpen()
     const ids: string[] = []
@@ -77,7 +79,12 @@ export class GenerationQueue extends EventEmitter {
         i === 0 ? request : { ...request, seed: (request.seed + i) % 4294967296 }
       const req = applyRandomCharacterPrompt(seededRequest, randomCharacterPrompts)
       // Each item owns its request object so detachDeletedScenes can edit one item in place.
-      this.items.set(id, { id, state: 'pending', request: { ...req } })
+      this.items.set(id, {
+        id,
+        state: 'pending',
+        request: { ...req },
+        ...(origin ? { origin } : {})
+      })
       ids.push(id)
     }
     this.emitChanged()
@@ -221,6 +228,10 @@ export class GenerationQueue extends EventEmitter {
     if (randomization) this.delayRandomization = normalizeDelayRandomization(randomization)
   }
 
+  mcpItems(): QueueItem[] {
+    return [...this.items.values()].filter((item) => item.origin === 'mcp').map(queueItemSnapshot)
+  }
+
   status(): QueueStatus {
     return {
       items: [...this.items.values()].map(queueItemSnapshot),
@@ -296,6 +307,8 @@ export class GenerationQueue extends EventEmitter {
    */
   private async generateWithRetry(item: QueueItem, controller: AbortController): Promise<string> {
     const { signal } = controller
+    // Avoid resubmitting an external job after an ambiguous upstream failure.
+    if (item.origin === 'mcp') return this.generate(item.request, item.id, signal, item.origin)
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.generate(item.request, item.id, signal)

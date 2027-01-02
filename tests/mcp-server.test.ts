@@ -6,7 +6,13 @@ import { mcpUrl } from '../src/shared/mcp'
 
 let stop: (() => void) | undefined
 afterEach(() => stop?.())
-async function setup() {
+async function setup(): Promise<{
+  call: ReturnType<typeof vi.fn>
+  url: URL
+  headers: Record<string, string>
+  post: (body: unknown, extra?: Record<string, string>) => Promise<Response>
+  rotate: () => void
+}> {
   let key = 'test-key'
   const call = vi.fn(async () => ({ content: [{ type: 'text' as const, text: 'ok' }] }))
   const listener = await listenMcp(0, '1', () => key, {
@@ -20,7 +26,7 @@ async function setup() {
     'content-type': 'application/json',
     accept: 'application/json, text/event-stream'
   }
-  function post(body: unknown, extra: Record<string, string> = {}) {
+  function post(body: unknown, extra: Record<string, string> = {}): Promise<Response> {
     return fetch(url, {
       method: 'POST',
       headers: { ...headers, ...extra },

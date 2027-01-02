@@ -41,6 +41,7 @@ import { localPromptMetadata } from './nai/payload'
 import { initSearchIndex, startSearchBackfill } from './search/indexer'
 import { prepareCharRefs, prepareVibes } from './refs/prepare'
 import { referencesSentFor } from '../shared/precise-reference'
+import { McpService } from './mcp/service'
 import { GenerationQueue } from './queue/generation-queue'
 import { getPresetName, getScene } from './scenes/repo'
 
@@ -260,12 +261,30 @@ const startup = app.whenReady().then(async () => {
   }
 
   // 생성 파이프라인: 큐 → 조각/와일드카드 치환 → 바이브/캐릭레퍼 준비 → 스트리밍 생성 → 저장
-  const queue = new GenerationQueue(async (rawRequest, id, signal) => {
+  const mcp = new McpService()
+  const queue = new GenerationQueue(async (rawRequest, id, signal, origin) => {
+    const external = origin === 'mcp'
     const selection = await previewNaiAccountForGeneration(requestUsesV5Usage(rawRequest))
     if (!selection) throw new Error(t('ui.naiTokenIsNotConfigured'))
     // 무료 범위 지킴이 — 바이브 인코딩을 포함해 Anlas가 드는 요청은 보내기 전에 막는다.
     // 막히면 계정 자동 전환도 반영하지 않는다
-    await enforceGenerationGuard(rawRequest, selection.account, selection.balance)
+    const balance =
+      selection.balance ?? (external ? await fetchAnlasBalance(selection.account.token) : undefined)
+    try {
+      await enforceGenerationGuard(rawRequest, selection.account, balance)
+    } catch (error) {
+      // An external request must never halt or cancel the user's queue.
+      if (external) throw new Error(t('ui.mcpBlocked'))
+      throw error
+    }
+    if (external) {
+      if (!balance || signal.aborted) throw new Error(t('ui.mcpBlocked'))
+      try {
+        mcp.authorize(id, rawRequest, balance)
+      } catch {
+        throw new Error(t('ui.mcpBlocked'))
+      }
+    }
     commitNaiAccountSelection(selection)
     const token = selection.account.token
     if (selection.rotated) {
@@ -286,14 +305,18 @@ const startup = app.whenReady().then(async () => {
     // 배치 항목마다 여기서 치환 — 매 장 다른 와일드카드 결과가 나온다.
     // 주석 제거가 반드시 먼저 — 주석 줄이 조각을 소모하거나(순차 카운터),
     // 와일드카드 처리의 재조립이 개행을 지워 주석 범위가 전체로 번지는 것 방지 (NAIS2와 동일 순서)
-    let request = preprocessRequest(rawRequest, fragmentSource())
+    let request = preprocessRequest(
+      rawRequest,
+      external ? { getLines: () => null } : fragmentSource()
+    )
 
     // 바이브/캐릭레퍼 준비 — 요청이 id를 지정하면(출연 예약) 그것으로, 아니면 DB enabled 항목
     // (바이브는 필요 시 인코딩 — 2 Anlas, 캐시됨)
     const capabilities = modelCapabilities(request.model)
-    const { vibes, newlyEncoded } = capabilities.vibes
-      ? await prepareVibes(token, request.model, request.vibeIds)
-      : { vibes: [], newlyEncoded: [] }
+    const { vibes, newlyEncoded } =
+      !external && capabilities.vibes
+        ? await prepareVibes(token, request.model, request.vibeIds)
+        : { vibes: [], newlyEncoded: [] }
     if (newlyEncoded.length) broadcast('vibes:encoded', {}) // 카드 인코딩 표시 갱신
     // 캐릭레퍼는 실제로 보낼 모델 기준 — 인페인트면 인페인트 모델로 바뀐 뒤의 규칙
     // (V5 인페인트는 레퍼런스 미지원, V5 Curated 인페인트는 V4.5 인페인트 모델로 간다)
@@ -302,9 +325,10 @@ const startup = app.whenReady().then(async () => {
       hasMask && !request.model.includes('inpainting')
         ? inpaintingModelFor(request.model)
         : request.model
-    const characterReferences = referencesSentFor(referenceModel, hasMask)
-      ? await prepareCharRefs(referenceModel, request.charRefIds)
-      : []
+    const characterReferences =
+      !external && referencesSentFor(referenceModel, hasMask)
+        ? await prepareCharRefs(referenceModel, request.charRefIds)
+        : []
 
     let source = request.source
     // i2i/인페인트: 소스 해상도를 유효 NAI 해상도(64 배수·픽셀 상한)로 스냅하고 이미지를 맞춰 리사이즈.
@@ -420,6 +444,7 @@ const startup = app.whenReady().then(async () => {
       }
     })
 
+    if (external) mcp.remember(id, png)
     return saved.filePath
   })
 
@@ -434,6 +459,8 @@ const startup = app.whenReady().then(async () => {
   })
 
   registerIpcHandlers({ dbVersion, queue })
+  mcp.register(queue)
+  app.on('before-quit', () => mcp.close())
   // 색인 없는 기록을 채운다 — 창이 뜨는 걸 막지 않게 조금씩 (진행은 search:indexProgress)
   setTimeout(startSearchBackfill, 2000)
   // 큐는 메모리에만 있다 — 종료하면 남은 예약이 사라지므로, DB가 닫히기 전에(quit) 씬 예약을 돌려준다
