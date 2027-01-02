@@ -115,10 +115,12 @@ function summary(item: QueueItem): object {
 }
 
 export class GenerationTools implements McpTools {
+  // A number reserves the estimated cost until dispatch. Null means already counted.
   private readonly jobs = new Map<string, number | null>()
   private readonly images = new Map<string, Buffer>()
   private readonly retries = new Map<string, { hash: string; ids: string[] }>()
   private revision = 0
+  private estimating = false
   private submitting = false
   private rendering = false
   constructor(private readonly ctx: Context) {}
@@ -246,8 +248,13 @@ export class GenerationTools implements McpTools {
   ): Promise<Result> {
     const settings = this.ctx.settings()
     switch (tool) {
-      case 'get_status':
-        return json(settings)
+      case 'get_status': {
+        const { generation, images, paid, perRequest, pending, hourly, daily, anlas } = settings
+        return json({
+          permissions: { generation, images, paid },
+          limits: { per_request: perRequest, pending, hourly, daily, anlas }
+        })
+      }
       case 'list_models':
         return json({
           models,
@@ -257,11 +264,25 @@ export class GenerationTools implements McpTools {
         })
       case 'estimate_cost': {
         const args = input as Cost
-        const { cost, blocked } = await this.ctx.estimate(request(args), args.count)
-        return json({
-          estimated_anlas: cost * args.count,
-          blocked: blocked || (cost > 0 && !settings.paid)
-        })
+        if (this.estimating) throw new ToolError('Another estimate is in progress.')
+        this.estimating = true
+        try {
+          const { cost, blocked } = await this.ctx.estimate(request(args), args.count)
+          let reason: string | undefined
+          try {
+            this.checkLimits(cost, args.count)
+          } catch (error) {
+            if (!(error instanceof ToolError)) throw error
+            reason = error.message
+          }
+          return json({
+            estimated_anlas: cost * args.count,
+            blocked: blocked || !!reason,
+            reason: blocked ? 'NAIS3 Anlas guard' : reason
+          })
+        } finally {
+          this.estimating = false
+        }
       }
       case 'generate_image': {
         const args = input as Generate

@@ -49,6 +49,11 @@ function readConfig(): Config {
         Object.assign(safe, { [key]: value })
       }
       if (typeof encrypted === 'string' && encrypted) return { settings: safe, encrypted }
+      if (encrypted === '')
+        return {
+          settings: { ...safe, enabled: false, generation: false, images: false, paid: false },
+          encrypted
+        }
     } catch {
       /* Invalid settings must never start a server. */
     }
@@ -104,11 +109,12 @@ async function estimate(
 ): Promise<{ cost: number; blocked: boolean }> {
   const selection = await previewNaiAccountForGeneration(requestUsesV5Usage(request))
   if (!selection) throw new Error('No account')
-  const cost = price(
-    request,
-    selection.balance ?? (await fetchAnlasBalance(selection.account.token))
+  const balance = selection.balance ?? (await fetchAnlasBalance(selection.account.token))
+  const cost = price(request, balance)
+  const blocked = await anlasGuardBlockForQueue(
+    Array.from({ length: count }, () => request),
+    { ...selection, balance }
   )
-  const blocked = await anlasGuardBlockForQueue(Array.from({ length: count }, () => request))
   return { cost, blocked: !!blocked }
 }
 

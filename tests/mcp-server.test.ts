@@ -91,3 +91,52 @@ it('supports per-request discovery and checks mirrored MCP headers', async () =>
   expect(result.result.resultType).toBe('complete')
   expect(call).toHaveBeenCalledOnce()
 })
+
+it('exercises the generation and image review loop over HTTP without NovelAI', async () => {
+  const { GenerationTools } = await import('../src/main/mcp/tools')
+  const { GenerationQueue } = await import('../src/main/queue/generation-queue')
+  const { mcpDefaults } = await import('../src/shared/mcp')
+  const settings = { ...mcpDefaults, enabled: true, generation: true, images: true }
+  const queue = new GenerationQueue(async () => '/private/test.png')
+  const tools = new GenerationTools({
+    queue,
+    settings: () => settings,
+    usage: () => ({ daily: 0, hourly: 0, anlas: 0 }),
+    estimate: async () => ({ cost: 0, blocked: false }),
+    render: async (b) => b,
+    record: () => {}
+  })
+  const listener = await listenMcp(0, '1', () => 'test-key', tools)
+  stop = listener.stop
+  const client = new Client({ name: 'test', version: '1' })
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(mcpUrl(listener.port)), {
+        requestInit: { headers: { authorization: 'Bearer test-key' } }
+      })
+    )
+    const listed = await client.listTools()
+    expect(listed.tools).toHaveLength(8)
+    const run = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
+      const result = await client.callTool({ name, arguments: args })
+      expect(result.isError).toBeFalsy()
+      return result.content
+    }
+    await run('generate_image', { prompt: 'garden', idempotency_key: 'test-1' })
+    await vi.waitFor(() => expect(queue.mcpItems()[0].state).toBe('done'))
+    const job_id = queue.mcpItems()[0].id
+    tools.remember(job_id, Buffer.from('image'))
+    expect(JSON.stringify(await run('get_generation', { job_id }))).toContain('done')
+    expect(await run('get_image', { job_id })).toMatchObject([
+      { type: 'image', mimeType: 'image/png' }
+    ])
+    await run('generate_image', { prompt: 'garden at dusk', idempotency_key: 'test-2' })
+    expect(queue.mcpItems()).toHaveLength(2)
+    settings.images = false
+    tools.permissionsChanged()
+    expect((await client.listTools()).tools.map((t) => t.name)).not.toContain('get_image')
+    expect((await client.callTool({ name: 'get_image', arguments: { job_id } })).isError).toBe(true)
+  } finally {
+    await client.close()
+  }
+})

@@ -130,3 +130,19 @@ it('cancels only MCP jobs and rejects stale calls when permissions change during
   expect(queue.status().items.find((i) => i.id === ui)?.state).not.toBe('cancelled')
   expect(queue.mcpItems()).toMatchObject([{ id, state: 'cancelled' }])
 })
+
+it('includes queued work in cost previews and refuses to overbook the daily budget', async () => {
+  const { settings, estimate, call, queue, submit } = setup()
+  Object.assign(settings, { generation: true, paid: true, anlas: 5 })
+  estimate.mockResolvedValue({ cost: 5, blocked: false })
+  queue.enqueue({ prompt: 'local', seed: 1 } as GenerationRequest, 1)
+  queue.setPaused(true)
+  await submit()
+  const preview = await call('estimate_cost')
+  expect(preview.content[0]).toMatchObject({
+    type: 'text',
+    text: expect.stringContaining('"blocked":true')
+  })
+  expect((await call('generate_image', { prompt: 'more' })).isError).toBe(true)
+  expect(queue.mcpItems()).toHaveLength(1)
+})

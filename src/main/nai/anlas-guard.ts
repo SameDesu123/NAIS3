@@ -20,6 +20,7 @@ import {
   isOpusUsageExhausted,
   previewNaiAccountForGeneration,
   requestUsesV5Usage,
+  type NaiAccountSelection,
   type NaiAccountBalance
 } from './account-router'
 import { anlasUsage, logBalance } from './anlas-log'
@@ -144,11 +145,13 @@ export async function enforceGenerationGuard(
  * 활성 계정은 바꾸지 않고, 자동 전환이 고를 계정의 잔액으로 판정한다.
  */
 export async function anlasGuardBlockForQueue(
-  requests: GenerationRequest[]
+  requests: GenerationRequest[],
+  knownSelection?: NaiAccountSelection
 ): Promise<string | null> {
   const settings = guardSettings()
   if (!settings || requests.length === 0) return null
-  const selection = await previewNaiAccountForGeneration(requests.some(requestUsesV5Usage))
+  const selection =
+    knownSelection ?? (await previewNaiAccountForGeneration(requests.some(requestUsesV5Usage)))
   if (!selection) return null // 토큰 없음은 생성 단계의 기존 오류로 알린다
   const balance = selection.balance ?? (await fetchAnlasBalance(selection.account.token))
   const encoded = new Set<string>()
